@@ -30,6 +30,47 @@ node serve.mjs
 
 工具链不在项目目录里，复制项目到校园服务器时请使用服务器自己的 g++。如果便携工具链被删除，重新解压到同一目录即可，或修改两个启动脚本里的 `MINGW` 路径。
 
+### 在其他电脑上运行
+
+仓库已经包含全部运行所需的前端文件（`vendor/` 里的 three.js 和方块贴图），不需要 `npm install`，也不需要外网 CDN。但另一台电脑要完整运行，仍需准备 Node.js、浏览器，以及用于 C++ 关卡编译的 g++。
+
+**需要的环境**
+
+| 依赖 | 用途 | 说明 |
+| --- | --- | --- |
+| Git | 拉取代码 | 仓库当前是私有的，只有仓库所有者或被邀请的协作者能 clone |
+| Node.js 18+ | 运行 `serve.mjs` 本地服务 | 零 npm 依赖，只装 Node 即可 |
+| 浏览器 | 打开页面 | 现代 Chrome / Edge / Firefox，需要支持 WebGL |
+| g++ | 编译 C++ 编程关 | 冒泡/选择排序、Shunting-yard、取珍珠、潮汐采珠需要。没有 g++ 时 3D 探索、手动关、`pearl-cave`、`karnaugh-hunt` 仍可运行，但点“运行”会提示找不到编译器 |
+
+**启动步骤**
+
+```bash
+git clone https://github.com/Whisper303/abyss-voxel.git
+cd abyss-voxel
+node serve.mjs
+# 浏览器打开 http://127.0.0.1:4173/
+```
+
+打开 `http://127.0.0.1:4173/api/health` 可以看到 `compiler.ok: true`。几个独立关卡地址：
+
+- 珍珠井（取珍珠）：`/games/cave-stack/index.html`
+- 潮汐采珠：`/games/tidal-pearl/index.html`
+- 珍珠洞窟：`/games/pearl-cave/index.html`
+- 卡诺图：`/games/karnaugh-hunt/index.html`
+
+**各系统的 g++**
+
+- **Linux**：`sudo apt install g++`（或发行版对应命令），然后 `node serve.mjs`。
+- **macOS**：`xcode-select --install` 安装命令行工具；如果只有 `clang++`，用 `CXX=clang++ node serve.mjs`。
+- **Windows**：安装 MinGW-w64 并把 `bin` 加入 PATH，确认 `g++ --version` 可用；也可以用 `set CXX=C:\msys64\mingw64\bin\g++.exe` 后运行 `node serve.mjs`。`start-abyss.cmd` / `start-abyss.sh` 和桌面快捷方式假定 `%LOCALAPPDATA%\Tools\mingw64` 里有便携 g++，换电脑后要么把工具链放到同样位置，要么直接使用 `node serve.mjs`；快捷方式需在新电脑上重新创建。
+
+**让局域网或公网访问**
+
+- 同一局域网的其他机器：用 `HOST=0.0.0.0 node serve.mjs` 启动（Windows 首次监听时放行防火墙；cmd 中可用 `set HOST=0.0.0.0` 后再运行 `node serve.mjs`），其他人访问 `http://<这台机器的局域网 IP>:4173/`。
+- 公网访问需要部署到一台常开的服务器（Node + g++）；GitHub 仓库和 GitHub Pages 本身不能运行 `/api/compile` 的编译服务。
+- `concept/blender/` 下的 Blender 脚本写死了本机输出路径 `C:/Users/txl/...`，只用于重新生成概念图，不影响游戏运行；换电脑执行这些脚本时需改 `OUT_DIR`。
+
 ## 当前内容
 
 - 三层洞窟：I / II / III（对应原浅滩、中层、深海）。每层从实心岩体中挖出圆顶大厅、侧室、折向下潜的竖井和石柱；跨层靠近竖井按 <kbd>E</kbd> 下潜。
