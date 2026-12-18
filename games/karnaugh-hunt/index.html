@@ -1,0 +1,2142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>深渊捕网 · 卡诺图布尔化简</title>
+<style>
+    /* ============================================================
+       像素风设计系统
+       ------------------------------------------------------------
+       规则：一律方角、硬边、硬投影；投影是「位移的实心块」，不是模糊光晕。
+       渐变一律用硬色标（写两次同一个位置）= 分层色带，模拟低色深。
+       动画一律 steps() 量化帧率，不做平滑缓动。
+       ============================================================ */
+    :root {
+        --abyss: #03080e; --deep: #06141e;
+        --panel: #0a1c2a; --panel2: #0d2537; --panel3: #123147;
+        --edge: #1b3d54; --edge-lit: #35708f;
+        --cyan: #22d3ee; --cyan-soft: #5eead4; --gold: #f5b041; --violet: #a78bfa;
+        --ink: #bfd8ea; --muted: #7c9cb4;
+        --mono: Consolas, "Cascadia Mono", "DejaVu Sans Mono", monospace;
+        /* 4px 棋盘抖动，用来给大块纯色加「颗粒」 */
+        --dither: repeating-conic-gradient(rgba(150,225,255,.05) 0% 25%, transparent 0% 50%);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+        font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, Arial, sans-serif;
+        /* 硬色标分层海水：从上到下 6 条色带，替代原来的平滑径向渐变 */
+        background-color: var(--abyss);
+        background-image: linear-gradient(180deg,
+            #0b2a3b 0, #0b2a3b 120px,
+            #092232 120px, #092232 280px,
+            #071b29 280px, #071b29 460px,
+            #05141f 460px, #05141f 660px,
+            #030d16 660px, #030d16 880px,
+            #02080e 880px, #02080e 100%);
+        color: var(--ink); min-height: 100vh; padding: 32px 16px 70px;
+        position: relative; overflow-x: hidden;
+    }
+    button { font-family: inherit; }
+    ::selection { background: var(--cyan); color: #02202c; }
+    /* 屏幕纹理：全屏 4px 棋盘抖动 */
+    body::before {
+        content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+        background-image: var(--dither); background-size: 4px 4px;
+    }
+    /* 分层暗角：4 圈硬边色阶，不做平滑过渡 */
+    body::after {
+        content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+        background: radial-gradient(120% 118% at 50% 48%,
+            transparent 0 46%, rgba(0,0,0,.20) 46% 62%,
+            rgba(0,0,0,.40) 62% 78%, rgba(0,0,0,.58) 78% 90%,
+            rgba(0,0,0,.74) 90% 100%);
+    }
+    .wrap { max-width: 470px; margin: 0 auto; position: relative; z-index: 2; }
+
+    /* 上浮气泡：方块 + 量化位移（steps 模拟低帧率） */
+    .bg-particles { position: fixed; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+    .bg-particles i {
+        position: absolute; bottom: -14px;
+        background: #8fd9f2; box-shadow: 0 0 0 1px rgba(140,220,255,.28);
+        animation: rise linear infinite;
+    }
+    @keyframes rise {
+        0% { transform: translateY(0) translateX(0); opacity: 0; }
+        12% { opacity: .7; }
+        85% { opacity: .25; }
+        100% { transform: translateY(-108vh) translateX(30px); opacity: 0; }
+    }
+
+    header { text-align: center; margin-bottom: 16px; }
+    .eyebrow {
+        display: inline-flex; align-items: center; gap: 10px;
+        font-family: var(--mono);
+        font-size: 11px; letter-spacing: 5px; color: var(--cyan-soft);
+        text-transform: uppercase; margin-bottom: 12px;
+    }
+    /* 两侧虚线，而不是渐隐的实线 */
+    .eyebrow::before, .eyebrow::after {
+        content: ""; height: 2px; width: 28px;
+        background-image: repeating-linear-gradient(90deg, var(--edge-lit) 0 4px, transparent 4px 8px);
+    }
+    h1 {
+        font-size: 31px; font-weight: 800; letter-spacing: 8px; color: #fdffff;
+        text-shadow: 4px 4px 0 #03202e, -2px -2px 0 #0b3b52;
+    }
+    h1 .en {
+        display: block; font-family: var(--mono);
+        font-size: 11px; letter-spacing: 6px; color: var(--muted);
+        font-weight: 500; margin-top: 10px; text-shadow: 2px 2px 0 #041019;
+    }
+    /* 声呐：虚线基线 + 方框扩散波 */
+    .sonar { position: relative; width: 132px; height: 14px; margin: 14px auto 0; }
+    .sonar::before {
+        content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px;
+        background-image: repeating-linear-gradient(90deg, var(--edge-lit) 0 5px, transparent 5px 10px);
+    }
+    .sonar i {
+        position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+        background: var(--cyan-soft);
+    }
+    .sonar i::after {
+        content: ""; position: absolute; inset: -2px; border: 2px solid var(--cyan-soft);
+        opacity: 0; animation: ping 2.6s steps(6, end) infinite;
+    }
+    @keyframes ping {
+        0% { transform: scale(1); opacity: .85; }
+        100% { transform: scale(4.2); opacity: 0; }
+    }
+
+    /* ---- 通用像素面板：2px 硬边 + 内斜角 + 4px 实心投影 ---- */
+    .sub, .bar, .stage, .formula, .help, .bubble, .finish, .tut-card, .dive-prompt, .dive-skip {
+        border: 2px solid var(--edge); border-radius: 0;
+        box-shadow:
+            inset 2px 2px 0 rgba(150,225,255,.10),
+            inset -2px -2px 0 rgba(0,0,0,.50),
+            0 4px 0 rgba(0,0,0,.62);
+    }
+
+    .sub {
+        margin-top: 4px; font-size: 12.5px; color: var(--ink); line-height: 1.9;
+        background: var(--panel); background-image: var(--dither); background-size: 4px 4px;
+        padding: 12px 14px; text-align: left;
+    }
+    .sub .legend {
+        display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 9px; padding-bottom: 9px;
+        border-bottom: 2px dashed var(--edge);
+    }
+    .lg { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #cfe6f5; }
+    /* 图例色块：方角、硬边、无光晕 */
+    .lg i { width: 11px; height: 11px; flex: none; border: 1px solid rgba(0,0,0,.55); }
+    .lg.gold i { background: var(--gold); box-shadow: inset -2px -2px 0 #a86a12; }
+    .lg.rock i { background: #6b7c8c; box-shadow: inset -2px -2px 0 #3d4855; }
+    .lg.urchin i { background: var(--violet); box-shadow: inset -2px -2px 0 #6d28d9; }
+    .sub b { color: #bfe3ff; font-weight: 600; }
+    .sub .rule { color: var(--cyan-soft); font-weight: 600; }
+
+    .bar {
+        display: flex; justify-content: space-between; align-items: center; gap: 12px;
+        background: var(--panel2); background-image: var(--dither); background-size: 4px 4px;
+        padding: 12px 15px; margin-bottom: 12px;
+    }
+    .bar .lvl-tag {
+        display: inline-block; font-family: var(--mono);
+        font-size: 11px; letter-spacing: 1px; color: #04222e;
+        background: var(--cyan); padding: 3px 10px; font-weight: 800;
+        box-shadow: inset -2px -2px 0 #0e7f9c, inset 2px 2px 0 #9df0ff;
+    }
+    .bar h2 { font-size: 15.5px; color: #eaf7ff; margin-top: 7px; font-weight: 600; letter-spacing: .5px; }
+    .bar .meta { text-align: right; }
+    .bar .stars { font-size: 17px; letter-spacing: 2px; color: var(--gold); }
+    .bar .nets { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 4px; letter-spacing: .5px; }
+
+    /* 观察窗：方角 + 分层内阴影（原为 22px 圆角 + 柔光） */
+    .stage {
+        position: relative; background: #061520;
+        padding: 14px; margin-bottom: 10px;
+        border: 2px solid var(--edge); border-radius: 0;
+        box-shadow: inset 0 0 0 2px #030c14, 0 5px 0 rgba(0,0,0,.62);
+    }
+    .stage::before {
+        content: ""; position: absolute; inset: 5px; pointer-events: none;
+        border: 2px solid rgba(94,234,212,.12);
+        box-shadow: inset 0 0 0 1px rgba(0,0,0,.6);
+    }
+    .porthole { position: relative; overflow: hidden; }
+    .porthole::after {
+        content: ""; position: absolute; inset: 0; pointer-events: none;
+        box-shadow: inset 0 0 0 2px rgba(3,12,20,.9), inset 0 0 0 4px rgba(70,150,190,.14);
+    }
+    canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; cursor: crosshair; }
+    /* 铆钉：方块（原为圆形 + 径向高光） */
+    .bolt {
+        position: absolute; width: 10px; height: 10px;
+        background: #35516a;
+        box-shadow: inset -2px -2px 0 #14212d, inset 2px 2px 0 #557e9c, 0 0 0 2px #030c14;
+    }
+    .bolt.tl { top: 6px; left: 6px; } .bolt.tr { top: 6px; right: 6px; }
+    .bolt.bl { bottom: 6px; left: 6px; } .bolt.br { bottom: 6px; right: 6px; }
+    .depth {
+        position: absolute; left: 50%; bottom: -11px; transform: translateX(-50%);
+        font-family: var(--mono); font-size: 10px; letter-spacing: 3px; color: #6f96ad;
+        background: #04121c; padding: 3px 10px;
+        border: 2px solid var(--edge); box-shadow: 0 3px 0 rgba(0,0,0,.6);
+    }
+
+    .hint { font-size: 12px; color: var(--muted); text-align: center; margin: 12px 2px 0; line-height: 1.8; }
+    .hint b { color: #8fd0ef; }
+    .msg { min-height: 22px; font-size: 13.5px; text-align: center; margin: 11px 0; line-height: 1.8; }
+    .msg .ok { color: var(--cyan-soft); text-shadow: 2px 2px 0 #03202e; }
+    .msg .bad { color: #fca5a5; text-shadow: 2px 2px 0 #2a0a0a; }
+    .msg .hint { color: var(--muted); }
+
+    /* ---- 像素按钮：按下时整体下沉 4px 填进投影里 ---- */
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .btn {
+        display: inline-flex; align-items: center; gap: 6px;
+        border: 2px solid #245068; background: #12324a; background-image: var(--dither); background-size: 4px 4px;
+        color: #bfe3ff; padding: 8px 14px; border-radius: 0; cursor: pointer; font-size: 13px;
+        box-shadow:
+            inset 2px 2px 0 rgba(150,225,255,.16),
+            inset -2px -2px 0 rgba(0,0,0,.45),
+            0 4px 0 #04121c;
+        transform: translateY(0);
+    }
+    .btn svg { width: 15px; height: 15px; flex: none; }
+    .btn:hover { background-color: #17425f; border-color: #3b7ea1; }
+    .btn:active {
+        transform: translateY(4px);
+        box-shadow: inset 2px 2px 0 rgba(150,225,255,.16), inset -2px -2px 0 rgba(0,0,0,.45), 0 0 0 #04121c;
+    }
+    .btn:disabled { opacity: .35; cursor: not-allowed; transform: none; box-shadow: 0 4px 0 #04121c; }
+    .btn:disabled:active { transform: none; }
+    .btn.primary {
+        background-color: #1ea8c9; border-color: #6ee6f8; color: #02202c; font-weight: 700;
+        box-shadow:
+            inset 2px 2px 0 rgba(255,255,255,.40), inset -2px -2px 0 rgba(0,0,0,.30),
+            0 4px 0 #04121c;
+    }
+    .btn.primary:hover { background-color: #2fbfdf; border-color: #a5f2ff; }
+    .btn.primary:disabled { background-color: #14384d; border-color: #1f4c63; color: var(--muted); }
+    .btn.toggle-on { background-color: #1ea8c9; border-color: #6ee6f8; color: #02202c; font-weight: 700; }
+    /* 图标一律关掉抗锯齿，直线变成硬台阶 = 像素边 */
+    .btn svg, .sound-btn svg, .finish .big svg { shape-rendering: crispEdges; }
+
+    .formula {
+        display: none; margin-top: 12px; padding: 13px 15px;
+        background: #07121c; background-image: var(--dither); background-size: 4px 4px;
+        font-family: var(--mono); font-size: 14px;
+        color: #7dd3fc; line-height: 2;
+    }
+    .formula.show { display: block; }
+    .formula .chip {
+        display: inline-block; margin: 2px 8px 2px 0; padding: 1px 9px; font-size: 12.5px;
+        border: 2px solid; box-shadow: 0 3px 0 rgba(0,0,0,.6);
+    }
+
+    .foot {
+        text-align: center; margin-top: 16px; font-family: var(--mono);
+        font-size: 10.5px; letter-spacing: 2px; color: #55768d;
+    }
+
+    /* 焦散光纹：横竖两向条纹 + 量化位移，只出现在上半屏 */
+    .caustics {
+        position: fixed; inset: -12% -12% -12% -12%; z-index: 0; pointer-events: none;
+        opacity: .85;
+        background-image:
+            repeating-linear-gradient(0deg, rgba(120,220,255,.055) 0 10px, transparent 10px 34px),
+            repeating-linear-gradient(90deg, rgba(120,220,255,.035) 0 10px, transparent 10px 46px);
+        -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.95) 0, rgba(0,0,0,.45) 34%, transparent 62%);
+        mask-image: linear-gradient(180deg, rgba(0,0,0,.95) 0, rgba(0,0,0,.45) 34%, transparent 62%);
+        animation: caustic 11s steps(8, end) infinite alternate;
+    }
+    @keyframes caustic {
+        from { transform: translate(0, 0); }
+        to { transform: translate(5%, -4%); }
+    }
+
+    /* ---- 背景海洋生物：全部改成方块拼的像素剪影 ---- */
+    .sea-life { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+    .fish {
+        position: absolute; opacity: 0;
+        animation-name: swim; animation-timing-function: steps(90, end);
+        animation-iteration-count: infinite;
+    }
+    .fish svg { display: block; width: 100%; height: auto; shape-rendering: crispEdges; }
+    /* 鱼用两帧交换做出摆尾：靠 steps 的位移 + 轻微上下抖动近似 */
+    @keyframes swim {
+        0%   { transform: translateX(-12vw) translateY(0); opacity: 0; }
+        6%   { opacity: var(--o, .4); }
+        40%  { transform: translateX(40vw) translateY(-10px); }
+        70%  { transform: translateX(74vw) translateY(6px); }
+        94%  { opacity: var(--o, .4); }
+        100% { transform: translateX(112vw) translateY(-4px); opacity: 0; }
+    }
+    .jelly {
+        position: absolute; opacity: 0;
+        animation-name: drift; animation-timing-function: steps(60, end);
+        animation-iteration-count: infinite;
+    }
+    @keyframes drift {
+        0%   { transform: translateY(-12vh) translateX(0); opacity: 0; }
+        8%   { opacity: .5; }
+        35%  { transform: translateY(30vh) translateX(10px); }
+        65%  { transform: translateY(62vh) translateX(-8px); }
+        92%  { opacity: .5; }
+        100% { transform: translateY(110vh) translateX(4px); opacity: 0; }
+    }
+    /* 水母伞盖：阶梯裁切成像素穹顶（原来用 border-radius 椭圆） */
+    .jelly .dome {
+        width: 100%; aspect-ratio: 1 / .62;
+        clip-path: polygon(
+            20% 0, 80% 0, 80% 8%, 92% 8%, 92% 20%, 100% 20%, 100% 46%,
+            92% 46%, 92% 62%, 84% 62%, 84% 72%, 16% 72%, 16% 62%, 8% 62%, 8% 46%,
+            0 46%, 0 20%, 8% 20%, 8% 8%, 20% 8%);
+        background-image:
+            repeating-linear-gradient(90deg, rgba(190,232,255,.75) 0 4px, rgba(150,200,255,.42) 4px 8px),
+            linear-gradient(180deg, rgba(180,228,255,.55) 0 40%, rgba(120,180,255,.22) 40% 100%);
+        animation: pulse 5s steps(4, end) infinite;
+    }
+    @keyframes pulse {
+        0%, 100% { transform: scale(1, 1); }
+        50% { transform: scale(1.08, .9); }
+    }
+    /* 触须：3px 方块链，不是圆头细线 */
+    .jelly .tent {
+        position: absolute; top: 58%; width: 3px; height: 54%; left: 50%;
+        background-image: repeating-linear-gradient(180deg, rgba(170,220,255,.6) 0 5px, rgba(170,220,255,.12) 5px 8px);
+        transform-origin: top center;
+        animation: sway 4.5s steps(6, end) infinite;
+    }
+    .jelly .tent.t1 { margin-left: -24%; animation-delay: 0s; }
+    .jelly .tent.t2 { margin-left: -2%; animation-delay: .7s; }
+    .jelly .tent.t3 { margin-left: 20%; animation-delay: 1.4s; }
+    @keyframes sway { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
+
+    /* 声音开关：方形键帽 */
+    .sound-btn {
+        position: fixed; top: 14px; right: 14px; z-index: 90;
+        width: 42px; height: 42px; border-radius: 0; cursor: pointer;
+        display: grid; place-items: center;
+        border: 2px solid var(--edge-lit); background: var(--panel2);
+        background-image: var(--dither); background-size: 4px 4px; color: #bfe3ff;
+        box-shadow: inset 2px 2px 0 rgba(150,225,255,.16), inset -2px -2px 0 rgba(0,0,0,.45), 0 4px 0 rgba(0,0,0,.62);
+        transform: translateY(0);
+    }
+    .sound-btn:hover { background-color: #17425f; border-color: #5aa8cf; }
+    .sound-btn:active {
+        transform: translateY(4px);
+        box-shadow: inset 2px 2px 0 rgba(150,225,255,.16), inset -2px -2px 0 rgba(0,0,0,.45);
+    }
+    .sound-btn svg { width: 20px; height: 20px; }
+    .sound-btn .off { display: none; }
+    .sound-btn.muted .on { display: none; }
+    .sound-btn.muted .off { display: block; color: var(--muted); }
+
+    /* ===== 下潜过场（全屏 2D 像素潜水员）===== */
+    .dive {
+        position: fixed; inset: 0; z-index: 120; background: #030b12;
+        opacity: 0; pointer-events: none; transition: opacity .42s steps(6, end);
+    }
+    .dive.show { opacity: 1; pointer-events: auto; }
+    .dive canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; cursor: default; }
+    .dive-hud {
+        position: absolute; top: 0; left: 0; right: 0; padding: 20px 24px;
+        display: flex; justify-content: space-between; align-items: flex-start;
+        pointer-events: none; font-family: var(--mono);
+    }
+    .dive-depth { font-size: 27px; color: #7fe8ff; letter-spacing: 2px; text-shadow: 4px 4px 0 #03202e, -2px -2px 0 #10506b; }
+    .dive-sub { font-size: 10.5px; letter-spacing: 4px; color: #6d94ad; margin-top: 5px; }
+    .dive-target { text-align: right; }
+    .dive-target span { font-size: 10.5px; letter-spacing: 4px; color: #6d94ad; }
+    .dive-target b {
+        display: block; margin-top: 8px; font-size: 19px; letter-spacing: 2px; color: #eaf7ff;
+        font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-weight: 700;
+        text-shadow: 3px 3px 0 #03202e;
+    }
+    .dive-dist { font-size: 11.5px; letter-spacing: 2px; color: var(--gold); margin-top: 7px; }
+    .dive-dist.hot { color: var(--cyan-soft); }
+    .dive-prompt {
+        position: absolute; left: 50%; bottom: 38px; transform: translateX(-50%);
+        font-size: 13px; color: #a8cbe0; background: #04121c;
+        padding: 10px 22px; white-space: nowrap;
+    }
+    .dive-prompt kbd {
+        display: inline-block; min-width: 20px; text-align: center;
+        background: #16344a; border: 2px solid #2c5c7a; padding: 1px 5px; margin: 0 1px;
+        font-family: var(--mono); font-size: 11px; color: #cfe8f8;
+        box-shadow: inset -2px -2px 0 rgba(0,0,0,.4);
+    }
+    .dive-prompt.hot {
+        color: #04222e; background: var(--cyan); border-color: #9df0ff; font-weight: 600;
+    }
+    .dive-prompt.hot kbd { background: #0d7f9c; border-color: #0a5e75; box-shadow: inset -2px -2px 0 rgba(0,0,0,.28); color: #04222e; }
+    .dive-skip {
+        position: absolute; right: 24px; bottom: 34px;
+        background: #0a1c2a; color: #9fc4da; padding: 8px 18px; cursor: pointer; font-size: 12.5px;
+        border: 2px solid var(--edge);
+    }
+    .dive-skip:hover { border-color: var(--edge-lit); color: #dff2ff; background: #123147; }
+    .dive-skip:active { transform: translateY(4px); box-shadow: none; }
+
+    /* 关卡展开：量化成 4 帧的「啪」一下，不做模糊淡入 */
+    .stage.reveal { animation: reveal .36s steps(4, end); }
+    @keyframes reveal {
+        from { opacity: 0; transform: scale(.9); }
+        to { opacity: 1; transform: none; }
+    }
+
+    /* 点击气泡 */
+    .bubble {
+        position: fixed; z-index: 50; max-width: 240px; pointer-events: none;
+        background: #06141e; padding: 10px 13px; font-size: 12px; color: #cfe8f8; line-height: 1.8;
+    }
+    .bubble .mono { font-family: var(--mono); color: #7dd3fc; }
+    .bubble .val { font-weight: 700; color: #eaf7ff; }
+
+    /* 帮助面板 */
+    .help {
+        position: fixed; z-index: 70; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        width: min(88vw, 350px); background: var(--panel2);
+        background-image: var(--dither); background-size: 4px 4px;
+        padding: 20px 22px; color: #cfe8f8; display: none;
+    }
+    .help.show { display: block; }
+    .help h3 {
+        font-size: 16px; color: var(--cyan-soft); margin-bottom: 12px; letter-spacing: 1px;
+        text-shadow: 2px 2px 0 #03202e;
+    }
+    .help ol { font-size: 13px; line-height: 2; padding-left: 20px; color: #bcd6e8; }
+    .help li::marker { color: var(--cyan-soft); font-family: var(--mono); }
+    .help .mono { font-family: var(--mono); color: #7dd3fc; }
+    .help-actions { display: flex; gap: 8px; margin-top: 16px; }
+    .help-actions .btn { flex: 1; justify-content: center; }
+
+    /* ===== 卡诺图动态教学 ===== */
+    .tut {
+        position: fixed; inset: 0; z-index: 110; display: none;
+        align-items: center; justify-content: center; padding: 20px;
+        /* 无模糊：改用全屏棋盘抖动遮罩 */
+        background: rgba(2, 8, 14, .86);
+    }
+    .tut::before {
+        content: ""; position: absolute; inset: 0; pointer-events: none;
+        background-image: var(--dither); background-size: 4px 4px;
+    }
+    .tut.show { display: flex; }
+    .tut-card {
+        position: relative;
+        width: min(94vw, 448px); max-height: 92vh; overflow-y: auto;
+        background: var(--panel2);
+        padding: 20px 22px 22px; color: var(--ink);
+        animation: tutIn .3s steps(4, end);
+    }
+    @keyframes tutIn {
+        from { opacity: 0; transform: translateY(12px); }
+        to { opacity: 1; transform: none; }
+    }
+    .tut-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .tut-step {
+        font-family: var(--mono);
+        font-size: 11px; letter-spacing: 3px; color: #04222e; font-weight: 700;
+        background: var(--cyan); padding: 3px 11px;
+        box-shadow: inset -2px -2px 0 #0e7f9c, inset 2px 2px 0 #9df0ff;
+    }
+    .tut-skipall {
+        border: 2px solid var(--edge); background: #0a1c2a; color: #7f9ab0;
+        font-size: 12px; padding: 4px 12px; cursor: pointer;
+    }
+    .tut-skipall:hover { color: #dff2ff; border-color: var(--edge-lit); background: #123147; }
+    /* 教学画布：192×124 逻辑像素，整体 2 倍整数放大 → 每个像素都是方块 */
+    .tut-stage {
+        border: 2px solid var(--edge); background: #04121c;
+        background-image: var(--dither); background-size: 4px 4px;
+        padding: 6px; box-shadow: inset 0 0 0 2px #030c14;
+    }
+    .tut canvas { display: block; width: 100%; height: auto; cursor: default; }
+    /* 画布里的中文说明搬到外面，配合像素字体渲染 */
+    .tut-cap {
+        font-family: var(--mono); font-size: 11px; letter-spacing: 2px;
+        color: var(--cyan-soft); text-align: center; min-height: 16px; margin-top: 8px;
+        text-shadow: 2px 2px 0 #03202e;
+    }
+    .tut-cap.dim { color: var(--muted); }
+    .tut h3 { font-size: 17px; color: #eaf7ff; margin: 16px 0 8px; letter-spacing: 1px; text-shadow: 2px 2px 0 #03202e; }
+    .tut p { font-size: 13.5px; line-height: 1.95; color: #b9d3e4; }
+    .tut p b { color: #7fe8ff; }
+    .tut p .ov { border-top: 2px solid currentColor; padding-top: 1px; color: #7fe8ff; }
+    .tut-dots { display: flex; gap: 6px; justify-content: center; margin: 16px 0 13px; }
+    .tut-dots i { width: 8px; height: 8px; background: #1b3d54; }
+    .tut-dots i.on { background: var(--cyan-soft); width: 22px; box-shadow: 2px 2px 0 #03202e; }
+    .tut-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .tut-actions .grow { margin-right: auto; }
+
+    .finish {
+        position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 60;
+        background: var(--panel2); background-image: var(--dither); background-size: 4px 4px;
+        padding: 26px 34px; text-align: center; color: #eaf7ff; display: none;
+    }
+    .finish.show { display: block; }
+    .finish .big {
+        width: 58px; height: 58px; margin: 0 auto; display: grid; place-items: center;
+        background: #0e3a45; border: 2px solid var(--cyan-soft);
+        box-shadow: inset 2px 2px 0 rgba(150,255,235,.25), inset -2px -2px 0 rgba(0,0,0,.45), 4px 4px 0 #03202e;
+    }
+    .finish .big svg { width: 30px; height: 30px; }
+    .finish h3 { font-size: 19px; margin: 14px 0 5px; color: var(--cyan-soft); letter-spacing: 1px; text-shadow: 2px 2px 0 #03202e; }
+    .finish p { font-size: 13px; color: var(--muted); }
+    .finish-actions { margin-top: 16px; display: flex; gap: 8px; justify-content: center; }
+
+    /* 滚动条也做成方块 */
+    .tut-card::-webkit-scrollbar { width: 10px; }
+    .tut-card::-webkit-scrollbar-track { background: #04121c; }
+    .tut-card::-webkit-scrollbar-thumb { background: #2c5c7a; border: 2px solid #04121c; }
+    .tut-card::-webkit-scrollbar-thumb:hover { background: #3b7ea1; }
+
+    /* 键盘焦点：2px 实心描边，不用模糊光晕 */
+    button:focus-visible { outline: 2px solid var(--cyan-soft); outline-offset: 2px; }
+
+    @media (prefers-reduced-motion: reduce) {
+        .bg-particles i, .sonar i::after, .caustics, .fish, .jelly, .jelly .dome, .jelly .tent { animation: none; }
+        .stage.reveal, .tut-card { animation: none; }
+        .caustics { opacity: .4; }
+    }
+</style>
+</head>
+<body>
+<div class="caustics" aria-hidden="true"></div>
+<div class="sea-life" aria-hidden="true">
+    <span class="fish" style="top:16%; width:40px; --o:.4; animation-duration:44s; animation-delay:0s;"><svg viewBox="0 0 14 7" fill="currentColor" style="color:#3fb6d8"><rect x="5" y="1" width="5" height="1"/><rect x="1" y="2" width="11" height="1"/><rect x="0" y="3" width="13" height="1"/><rect x="1" y="4" width="11" height="1"/><rect x="5" y="5" width="5" height="1"/></svg></span>
+    <span class="fish" style="top:34%; width:26px; --o:.3; animation-duration:58s; animation-delay:6s;"><svg viewBox="0 0 14 7" fill="currentColor" style="color:#2f9cc4;transform:scaleX(-1)"><rect x="5" y="1" width="5" height="1"/><rect x="1" y="2" width="11" height="1"/><rect x="0" y="3" width="13" height="1"/><rect x="1" y="4" width="11" height="1"/><rect x="5" y="5" width="5" height="1"/></svg></span>
+    <span class="fish" style="top:62%; width:52px; --o:.5; animation-duration:38s; animation-delay:12s;"><svg viewBox="0 0 14 7" fill="currentColor" style="color:#57c6e6"><rect x="5" y="1" width="5" height="1"/><rect x="1" y="2" width="11" height="1"/><rect x="0" y="3" width="13" height="1"/><rect x="1" y="4" width="11" height="1"/><rect x="5" y="5" width="5" height="1"/></svg></span>
+    <span class="fish" style="top:80%; width:22px; --o:.28; animation-duration:66s; animation-delay:18s;"><svg viewBox="0 0 14 7" fill="currentColor" style="color:#2f9cc4;transform:scaleX(-1)"><rect x="5" y="1" width="5" height="1"/><rect x="1" y="2" width="11" height="1"/><rect x="0" y="3" width="13" height="1"/><rect x="1" y="4" width="11" height="1"/><rect x="5" y="5" width="5" height="1"/></svg></span>
+    <span class="fish" style="top:46%; width:32px; --o:.36; animation-duration:50s; animation-delay:24s;"><svg viewBox="0 0 14 7" fill="currentColor" style="color:#3fb6d8"><rect x="5" y="1" width="5" height="1"/><rect x="1" y="2" width="11" height="1"/><rect x="0" y="3" width="13" height="1"/><rect x="1" y="4" width="11" height="1"/><rect x="5" y="5" width="5" height="1"/></svg></span>
+    <span class="jelly" style="left:10%; width:34px; animation-duration:46s; animation-delay:4s;"><i class="dome"></i><i class="tent t1"></i><i class="tent t2"></i><i class="tent t3"></i></span>
+    <span class="jelly" style="left:78%; width:26px; animation-duration:54s; animation-delay:20s;"><i class="dome"></i><i class="tent t1"></i><i class="tent t2"></i><i class="tent t3"></i></span>
+    <span class="fish" style="top:62%; width:52px; --o:.5; animation-duration:38s; animation-delay:12s;"><svg viewBox="0 0 40 20" fill="currentColor" style="color:#57c6e6"><path d="M7 10 Q-1 2 1 10 Q-1 18 7 10z"/><ellipse cx="21" cy="10" rx="13" ry="6.5"/></svg></span>
+    <span class="fish" style="top:80%; width:22px; --o:.28; animation-duration:66s; animation-delay:18s;"><svg viewBox="0 0 40 20" fill="currentColor" style="color:#2f9cc4;transform:scaleX(-1)"><path d="M7 10 Q-1 2 1 10 Q-1 18 7 10z"/><ellipse cx="21" cy="10" rx="13" ry="6.5"/></svg></span>
+    <span class="fish" style="top:46%; width:32px; --o:.36; animation-duration:50s; animation-delay:24s;"><svg viewBox="0 0 40 20" fill="currentColor" style="color:#3fb6d8"><path d="M7 10 Q-1 2 1 10 Q-1 18 7 10z"/><ellipse cx="21" cy="10" rx="13" ry="6.5"/></svg></span>
+    <span class="jelly" style="left:10%; width:34px; animation-duration:46s; animation-delay:4s;"><i class="dome"></i><i class="tent t1"></i><i class="tent t2"></i><i class="tent t3"></i></span>
+    <span class="jelly" style="left:78%; width:26px; animation-duration:54s; animation-delay:20s;"><i class="dome"></i><i class="tent t1"></i><i class="tent t2"></i><i class="tent t3"></i></span>
+</div>
+<div class="bg-particles" aria-hidden="true">
+    <i style="left:8%;  width:5px;  height:5px;  animation-duration:16s; animation-delay:0s;"></i>
+    <i style="left:22%; width:3px;  height:3px;  animation-duration:21s; animation-delay:3s;"></i>
+    <i style="left:37%; width:6px;  height:6px;  animation-duration:18s; animation-delay:6s;"></i>
+    <i style="left:52%; width:3px;  height:3px;  animation-duration:24s; animation-delay:2s;"></i>
+    <i style="left:66%; width:4px;  height:4px;  animation-duration:19s; animation-delay:8s;"></i>
+    <i style="left:79%; width:5px;  height:5px;  animation-duration:22s; animation-delay:4s;"></i>
+    <i style="left:91%; width:3px;  height:3px;  animation-duration:17s; animation-delay:10s;"></i>
+</div>
+
+<div class="wrap">
+    <header>
+        <div class="eyebrow">中层研究站 · 数字逻辑训练场</div>
+        <h1>深渊捕网<span class="en">KARNAUGH · BOOLEAN</span></h1>
+        <div class="sonar"><i></i></div>
+        <p class="sub">
+            <span class="legend">
+                <span class="lg gold"><i></i>鱼 · 值 1 · 必捕</span>
+                <span class="lg rock"><i></i>礁石 · 值 0 · 不可入网</span>
+                <span class="lg urchin"><i></i>海胆 · 无关心</span>
+            </span>
+            把「圈卡诺图」当成捕鱼。<br>
+            <b>相邻</b>的鱼（二进制只差一位，<b>上下左右、对边也算</b>）可并成一张网；<span class="rule">2 / 4 / 8 / 16 条</span>成网，网越大消去的变量越多。
+        </p>
+    </header>
+
+    <div class="bar">
+        <div>
+            <span class="lvl-tag" id="levelTag">第 1 / 4 关</span>
+            <h2 id="levelName">珊瑚礁 · 初捕</h2>
+        </div>
+        <div class="meta">
+            <div class="stars" id="stars">☆☆☆</div>
+            <div class="nets" id="netsUsed"></div>
+        </div>
+    </div>
+
+    <div class="stage">
+        <div class="porthole">
+            <canvas id="cv" width="420" height="420"></canvas>
+        </div>
+        <span class="bolt tl"></span><span class="bolt tr"></span><span class="bolt bl"></span><span class="bolt br"></span>
+        <span class="depth">DEPTH · 850 m</span>
+    </div>
+
+    <div class="hint" id="hint">把鼠标移到鱼上，看它和谁「相邻」；按住拖拽一圈撒网。</div>
+
+    <div class="msg" id="msg"></div>
+
+    <div class="controls">
+        <button class="btn" id="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>撤销</button>
+        <button class="btn" id="clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>清空</button>
+        <button class="btn" id="formulaBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5H7l5 7-5 7h11"/></svg>式子</button>
+        <button class="btn" id="wrapBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>环绕</button>
+        <button class="btn" id="helpBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.4 2.4c-.8.4-.9 1-.9 1.6"/><path d="M12 17h.01"/></svg>帮助</button>
+        <button class="btn" id="diveBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7 9l5 5 5-5"/><path d="M3 20c2 0 3-1.6 4.5-1.6S10 20 12 20s3-1.6 4.5-1.6S19 20 21 20"/></svg>下潜</button>
+        <button class="btn primary" id="next" disabled><span id="nextLabel">下一关</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+
+    <div class="formula" id="formula"></div>
+
+    <footer class="foot">SECTOR 02 · 静海中层 · 卡诺图布尔化简</footer>
+</div>
+
+<div class="bubble" id="bubble" style="display:none"></div>
+
+<div class="help" id="help">
+    <h3>操作说明</h3>
+    <ol>
+        <li>每只<b>鱼</b>代表一个「最小项」——A/B/C/D 的一组取值。</li>
+        <li><span class="mono">相邻</span> = 二进制只差一位（上下左右，<b>对边也算相邻</b>，即环面）。</li>
+        <li><span class="mono">2 / 4 / 8 / 16</span> 条相邻的鱼能并成一张网，消去它们共同变化的变量。</li>
+        <li>网里不能有<b>礁石</b>（=0）；<b>海胆</b>可以圈进来帮忙把网变大。</li>
+        <li>目标：用<b>最少、最大</b>的网捕完全部鱼。</li>
+    </ol>
+    <div class="help-actions">
+        <button class="btn" id="tutReplay">重看教学</button>
+        <button class="btn" id="urchinReplay">重看海胆课</button>
+        <button class="btn primary" id="helpClose">知道了</button>
+    </div>
+</div>
+
+<div class="tut" id="tut">
+    <div class="tut-card">
+        <div class="tut-head">
+            <span class="tut-step" id="tutStep">01 / 05</span>
+            <button class="tut-skipall" id="tutSkipAll">跳过教学</button>
+        </div>
+        <div class="tut-stage">
+            <canvas id="tutCv" width="192" height="128"></canvas>
+            <div class="tut-cap" id="tutCap"></div>
+        </div>
+        <h3 id="tutTitle"></h3>
+        <p id="tutText"></p>
+        <div class="tut-dots" id="tutDots"></div>
+        <div class="tut-actions">
+            <button class="btn grow" id="tutAnim">跳过动画</button>
+            <button class="btn" id="tutPrev">上一步</button>
+            <button class="btn primary" id="tutNext">下一步</button>
+        </div>
+    </div>
+</div>
+
+<div class="finish" id="finish">
+    <div class="big"><svg viewBox="0 0 24 24" fill="none" stroke="#5eead4" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></div>
+    <h3>鱼群全部落网</h3>
+    <p id="finishText"></p>
+    <div class="finish-actions">
+        <button class="btn" id="finishStay">留在本关</button>
+        <button class="btn primary" id="finishNext">下一关<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+    </div>
+</div>
+
+<button class="sound-btn" id="soundBtn" aria-label="声音开关" aria-pressed="true" title="声音：开">
+    <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 6a8 8 0 0 1 0 12"/></svg>
+    <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor" stroke="none"/><path d="M22 9l-6 6M16 9l6 6"/></svg>
+</button>
+
+<div class="dive" id="dive">
+    <canvas id="diveCv"></canvas>
+    <div class="dive-hud">
+        <div>
+            <div class="dive-depth" id="diveDepth">−250 m</div>
+            <div class="dive-sub">DESCENDING · 静海中层</div>
+            <div class="dive-dist" id="diveDist">距鱼群 —</div>
+        </div>
+        <div class="dive-target">
+            <span>本次目标</span>
+            <b id="diveTarget">珊瑚礁 · 初捕</b>
+        </div>
+    </div>
+    <div class="dive-prompt" id="divePrompt">按 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 游动 · 靠近鱼群下潜捕鱼</div>
+    <button class="dive-skip" id="diveSkip">跳过 ›</button>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    // ===== 常量 =====
+    var GRAY = ['00', '01', '11', '10'];   // 行/列标头按格雷码排列
+    var VAR_NAME = ['A', 'B', 'C', 'D'];   // 下标 0..3 = 最高位..最低位
+    var N = 4;                             // 4×4 逻辑结构（卡诺图不变，只是不再画成格子）
+    var W = 420, H = 420;                  // 画布
+    var S = 80, OFF = 90;                  // 鱼的锚点间距 / 偏移
+    var SPR = 16;                          // 精灵低分辨率
+    var NET_COLORS = ['#22d3ee', '#fbbf24', '#a78bfa', '#fb7185', '#34d399', '#60a5fa'];
+
+    var LEVELS = [
+        { name: '珊瑚礁 · 初捕', optimal: 1,
+          grid: ['1','1','0','0','1','1','0','0','0','0','0','0','0','0','0','0'] },
+        { name: '深渊 · 四角成网', optimal: 1,
+          grid: ['1','0','0','1','0','0','0','0','0','0','0','0','1','0','0','1'] },
+        { name: '海胆 · 助阵合网', optimal: 1,
+          grid: ['1','1','1','1','1','1','X','X','0','0','0','0','0','0','0','0'] },
+        { name: '分流 · 两路围捕', optimal: 2,
+          grid: ['1','1','0','0','0','0','0','0','0','0','0','0','0','0','1','1'] }
+    ];
+    var LEVEL_HINT = [
+        '左上四条鱼排成 2×2，按住一条沿对角拖到另一条。',
+        '四角的鱼隔着海沟，却互为相邻 —— 沿对角线拖过整张图，四个角会一起收进网里。',
+        '把右下两只海胆圈进来，合成一张 2×4 大网。',
+        '两群鱼相距太远，只能各下一张网。'
+    ];
+
+    // ===== 状态 =====
+    var levelIdx = 0;
+    var nets = [];          // { cells:[[r,c]...], term, elim, color }
+    var drag = null;        // { r0,c0,r1,c1, active }
+    var hover = null;       // { r,c } 鼠标悬停的格子
+    var flash = null;
+    var showFormula = false;
+    var finishShown = false;
+    var wrapAnim = { active: false, start: 0 };
+    var bubbles = [];
+
+    // ===== DOM =====
+    var cv = document.getElementById('cv');
+    var g = cv.getContext('2d');
+    var levelTagEl = document.getElementById('levelTag');
+    var levelNameEl = document.getElementById('levelName');
+    var starsEl = document.getElementById('stars');
+    var netsUsedEl = document.getElementById('netsUsed');
+    var msgEl = document.getElementById('msg');
+    var formulaEl = document.getElementById('formula');
+    var bubbleEl = document.getElementById('bubble');
+    var finishEl = document.getElementById('finish');
+    var finishTextEl = document.getElementById('finishText');
+    var nextBtn = document.getElementById('next');
+    var formulaBtn = document.getElementById('formulaBtn');
+    var nextLabelEl = document.getElementById('nextLabel');
+
+    // ===== 声音（Web Audio 实时合成，无外部音频文件）=====
+    var soundBtn = document.getElementById('soundBtn');
+    var AC = null, master = null, ambientStarted = false, soundOn = true;
+
+    function initAudio() {
+        if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+        try { AC = new (window.AudioContext || window.webkitAudioContext)(); }
+        catch (e) { return; }
+        master = AC.createGain(); master.gain.value = soundOn ? 1 : 0; master.connect(AC.destination);
+        startAmbient();
+        startSwim();
+    }
+    function startAmbient() {
+        if (!AC || ambientStarted) return;
+        ambientStarted = true;
+        var len = AC.sampleRate * 2, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+        var last = 0;
+        for (var i = 0; i < len; i++) { var w = Math.random()*2 - 1; last = (last + 0.02*w) / 1.02; d[i] = last * 3.2; }
+        var src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+        var lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 200; lp.Q.value = 0.4;
+        var gA = AC.createGain(); gA.gain.value = 0.2;
+        var lfo = AC.createOscillator(); lfo.frequency.value = 0.09;
+        var lfoG = AC.createGain(); lfoG.gain.value = 0.09;
+        lfo.connect(lfoG); lfoG.connect(gA.gain);
+        src.connect(lp); lp.connect(gA); gA.connect(master);
+        src.start(); lfo.start();
+    }
+    function tone(freq, when, dur, type, vol) {
+        if (!AC || !soundOn) return;
+        var t = (when == null) ? AC.currentTime : when;
+        var o = AC.createOscillator(); o.type = type || 'sine'; o.frequency.value = freq;
+        var g2 = AC.createGain();
+        g2.gain.setValueAtTime(0.0001, t);
+        g2.gain.linearRampToValueAtTime(vol || 0.14, t + 0.012);
+        g2.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g2); g2.connect(master);
+        o.start(t); o.stop(t + dur + 0.05);
+    }
+    function whoosh() {
+        if (!AC || !soundOn) return;
+        var t = AC.currentTime, len = Math.floor(AC.sampleRate * 0.32);
+        var buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+        for (var i = 0; i < len; i++) d[i] = (Math.random()*2 - 1) * (1 - i/len);
+        var src = AC.createBufferSource(); src.buffer = buf;
+        var bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8;
+        bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(160, t + 0.3);
+        var g2 = AC.createGain();
+        g2.gain.setValueAtTime(0.001, t); g2.gain.linearRampToValueAtTime(0.4, t + 0.02); g2.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+        src.connect(bp); bp.connect(g2); g2.connect(master); src.start(t);
+    }
+    function sndSuccess() {
+        if (!AC || !soundOn) return;
+        var t = AC.currentTime;
+        tone(523.25, t, 0.22, 'sine', 0.13);
+        tone(783.99, t + 0.09, 0.3, 'sine', 0.12);
+    }
+    function sndComplete() {
+        if (!AC || !soundOn) return;
+        var t = AC.currentTime;
+        tone(523.25, t, 0.22, 'sine', 0.15);
+        tone(659.25, t + 0.1, 0.22, 'sine', 0.15);
+        tone(783.99, t + 0.2, 0.34, 'sine', 0.15);
+    }
+    function sndError() {
+        if (!AC || !soundOn) return;
+        var t = AC.currentTime;
+        tone(196, t, 0.16, 'triangle', 0.16);
+        tone(146.83, t + 0.09, 0.22, 'triangle', 0.14);
+    }
+    function sndTick() {
+        if (!AC || !soundOn) return;
+        tone(880, null, 0.05, 'sine', 0.05);
+    }
+
+    // 游泳声：一层持续的水流噪声，音量与滤波频率跟着游速走（静止时自然消失）
+    var swimNode = null, swimBlipTimer = 0;
+    function startSwim() {
+        if (!AC || swimNode) return;
+        var len = Math.floor(AC.sampleRate * 2), buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+        for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;   // 白噪声 → 过滤成水流
+        var src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+        var bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7; bp.frequency.value = 600;
+        var g3 = AC.createGain(); g3.gain.value = 0;
+        src.connect(bp); bp.connect(g3); g3.connect(master);
+        src.start();
+        swimNode = { bp: bp, gain: g3 };
+    }
+    function updateSwim(sp) {                       // sp: 0~1 的游速
+        if (!AC || !swimNode) return;
+        var t = AC.currentTime;
+        swimNode.gain.gain.setTargetAtTime(soundOn ? sp * 0.13 : 0, t, 0.09);
+        swimNode.bp.frequency.setTargetAtTime(480 + sp * 1500, t, 0.12);
+    }
+    function swimBlip() {                            // 偶尔冒一个气泡的「咕嘟」
+        if (!AC || !soundOn) return;
+        var t = AC.currentTime;
+        var o = AC.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(380 + Math.random() * 240, t);
+        o.frequency.exponentialRampToValueAtTime(880 + Math.random() * 520, t + 0.09);
+        var g3 = AC.createGain();
+        g3.gain.setValueAtTime(0.0001, t);
+        g3.gain.linearRampToValueAtTime(0.03, t + 0.012);
+        g3.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+        o.connect(g3); g3.connect(master);
+        o.start(t); o.stop(t + 0.15);
+    }
+    soundBtn.addEventListener('click', function () {
+        initAudio();
+        soundOn = !soundOn;
+        soundBtn.classList.toggle('muted', !soundOn);
+        soundBtn.setAttribute('aria-pressed', String(soundOn));
+        if (master) master.gain.value = soundOn ? 1 : 0;
+        if (soundOn) sndTick();
+    });
+
+    // ===== 几何（与之前一致）=====
+    function mod(n) { return ((n % N) + N) % N; }
+    function cellBinary(r, c) { return GRAY[r] + GRAY[c]; }
+    function binToGray4(bin) {
+        var b = bin.split('').map(function (ch) { return +ch; });
+        return [b[0], b[0]^b[1], b[1]^b[2], b[2]^b[3]].join('');
+    }
+    function gridAt(r, c) { return LEVELS[levelIdx].grid[r * N + c]; }
+    function hash(r, c) { var h = (r+1)*7 + (c+1)*13; h = (h ^ (h >> 4)) * 2654435761; return ((h >>> 0) / 4294967295); }
+
+    function spanInfo(start, end) {
+        if (end >= start) return { start: start, span: end - start + 1 };
+        return { start: start, span: N - start + end + 1 };
+    }
+    function covered(r0, c0, r1, c1) {
+        var rs = spanInfo(r0, r1), cs = spanInfo(c0, c1), out = [];
+        for (var i = 0; i < rs.span; i++) for (var j = 0; j < cs.span; j++)
+            out.push([mod(rs.start + i), mod(cs.start + j)]);
+        return { cells: out, rowSpan: rs.span, colSpan: cs.span };
+    }
+    function isPow2(v) { return v === 1 || v === 2 || v === 4; }
+
+    function validate(cc, rowSpan, colSpan) {
+        if (!isPow2(rowSpan) || !isPow2(colSpan)) return { ok: false, reason: '不是 2 的幂，网兜不住' };
+        var fish = 0;
+        for (var i = 0; i < cc.length; i++) {
+            var v = gridAt(cc[i][0], cc[i][1]);
+            if (v === '0') return { ok: false, reason: '网住了礁石，网破了' };
+            if (v === '1') fish++;
+        }
+        if (fish === 0) return { ok: false, reason: '空网，没有鱼' };
+        return { ok: true };
+    }
+    function netTermElim(cc) {
+        var bins = cc.map(function (p) { return cellBinary(p[0], p[1]); });
+        var keep = [], elim = [];
+        for (var i = 0; i < 4; i++) {
+            var s = {}; for (var k = 0; k < bins.length; k++) s[bins[k][i]] = 1;
+            if (Object.keys(s).length === 1) keep.push(bins[0][i] === '1' ? VAR_NAME[i] : VAR_NAME[i] + '̄');
+            else elim.push(VAR_NAME[i]);
+        }
+        return { term: keep.join('·') || '1', elim: elim };
+    }
+    // 把拖拽解析成「最合理的一张网」。
+    // 环面上从起点走到终点有两条路（顺着走 / 绕回来），行、列各两种 → 共 4 种读法。
+    // 按「最直观的方框 → 各种绕边读法」依次试，第一个合法的就采用。
+    // 这样第二关的四角不论从哪个方向拖（含两条对角线、两条边）都能一次成网。
+    function resolveNet(r0, c0, r1, c1) {
+        var a = Math.min(r0, r1), b = Math.min(c0, c1);
+        var rs = Math.abs(r1 - r0) + 1, cs = Math.abs(c1 - c0) + 1;
+
+        var cands = [
+            covered(a, b, a + rs - 1, b + cs - 1),   // 1. 直观方框：拖拽范围本身
+            covered(r0, c0, r1, c1),                 // 2. 顺着拖动方向绕边
+            covered(r0, c1, r1, c0),                 // 3. 只把列绕回来
+            covered(r1, c0, r0, c1),                 // 4. 只把行绕回来
+            covered(r1, c1, r0, c0)                  // 5. 行列都绕回来（四角成网）
+        ];
+        for (var i = 0; i < cands.length; i++) {
+            var cc = cands[i];
+            if (validate(cc.cells, cc.rowSpan, cc.colSpan).ok) {
+                return { cells: cc.cells, rowSpan: cc.rowSpan, colSpan: cc.colSpan, ok: true };
+            }
+        }
+
+        // 5 种读法都不合法 → 直接破网，不做任何静默收缩。
+        // 报第 1 种读法（玩家实际画出的那个框）的原因，提示才对得上他看到的东西。
+        var last = cands[0];
+        return { cells: last.cells, rowSpan: last.rowSpan, colSpan: last.colSpan, ok: false,
+                 reason: validate(last.cells, last.rowSpan, last.colSpan).reason };
+    }
+    function isCovered(r, c) {
+        for (var i = 0; i < nets.length; i++)
+            for (var j = 0; j < nets[i].cells.length; j++)
+                if (nets[i].cells[j][0] === r && nets[i].cells[j][1] === c) return true;
+        return false;
+    }
+    function complete() {
+        for (var r = 0; r < N; r++) for (var c = 0; c < N; c++)
+            if (gridAt(r, c) === '1' && !isCovered(r, c)) return false;
+        return true;
+    }
+    // 有没有哪张网把海胆圈了进去 —— 用来在海胆关提醒「无关项还没用上」
+    function usesUrchin() {
+        for (var i = 0; i < nets.length; i++)
+            for (var j = 0; j < nets[i].cells.length; j++) {
+                var p = nets[i].cells[j];
+                if (gridAt(p[0], p[1]) === 'X') return true;
+            }
+        return false;
+    }
+
+    // ===== 精灵 =====
+    function sprite(fn) { var s = document.createElement('canvas'); s.width = s.height = SPR; fn(s.getContext('2d')); return s; }
+    var fishSprite = sprite(function (c) {
+        c.fillStyle = '#f5b041'; c.fillRect(5,6,7,4); c.fillRect(3,7,2,2);
+        c.fillRect(11,5,2,2); c.fillRect(11,9,2,2);
+        c.fillStyle = '#e07b2f'; c.fillRect(6,5,4,1);
+        c.fillStyle = '#d68910'; c.fillRect(5,10,7,1);
+        c.fillStyle = '#fff'; c.fillRect(6,7,1,1);
+        c.fillStyle = '#1f2937'; c.fillRect(7,7,1,1);
+    });
+    var rockSprite = sprite(function (c) {
+        c.fillStyle = '#5b6b7a'; c.fillRect(3,9,9,4); c.fillRect(4,8,8,1); c.fillRect(5,6,6,2); c.fillRect(6,4,3,2);
+        c.fillStyle = '#46525e'; c.fillRect(3,12,9,1); c.fillRect(4,9,1,3);
+        c.fillStyle = '#74879a'; c.fillRect(6,6,2,1); c.fillRect(8,9,2,2);
+    });
+    var urchinSprite = sprite(function (c) {
+        c.fillStyle = '#a855f7';
+        for (var i = 0; i < 8; i++) {
+            var a = i * Math.PI / 4, x = 8 + Math.cos(a)*7, y = 8 + Math.sin(a)*7;
+            c.fillRect(Math.round(x-0.5), Math.round(y-0.5), 1, 1);
+        }
+        c.fillStyle = '#7c3aed'; c.fillRect(5,5,6,6); c.fillRect(4,7,8,2);
+        c.fillStyle = '#c084fc'; c.fillRect(6,6,2,2);
+    });
+
+    function hexA(hex, a) {
+        var n = parseInt(hex.slice(1), 16);
+        return 'rgba(' + (n>>16&255) + ',' + (n>>8&255) + ',' + (n&255) + ',' + a + ')';
+    }
+
+    // ===== 锚点与回声 =====
+    function anchor(r, c) { return { x: OFF + c*S, y: OFF + r*S }; }
+    // 格子 (r,c) 出现的位置：主位置 + 边缘格子的「回声」位置（绕边的淡影）
+    function positions(r, c) {
+        var out = [{ x: OFF + c*S, y: OFF + r*S, ghost: false }];
+        if (c === 0) out.push({ x: OFF + 4*S, y: OFF + r*S, ghost: true });
+        if (c === 3) out.push({ x: OFF - S,   y: OFF + r*S, ghost: true });
+        if (r === 0) out.push({ x: OFF + c*S, y: OFF + 4*S, ghost: true });
+        if (r === 3) out.push({ x: OFF + c*S, y: OFF - S,   ghost: true });
+        if (r === 0 && c === 0) out.push({ x: OFF + 4*S, y: OFF + 4*S, ghost: true });
+        if (r === 0 && c === 3) out.push({ x: OFF - S,   y: OFF + 4*S, ghost: true });
+        if (r === 3 && c === 0) out.push({ x: OFF + 4*S, y: OFF - S,   ghost: true });
+        if (r === 3 && c === 3) out.push({ x: OFF - S,   y: OFF - S,   ghost: true });
+        return out;
+    }
+
+    function toCanvas(e) {
+        var rect = cv.getBoundingClientRect();
+        return { x: (e.clientX - rect.left) * W / rect.width, y: (e.clientY - rect.top) * H / rect.height };
+    }
+    // 最近的鱼（锚点附近才算）
+    function cellAt(px, py) {
+        var c = Math.round((px - OFF) / S), r = Math.round((py - OFF) / S);
+        if (r < 0 || r > 3 || c < 0 || c > 3) return null;
+        var a = anchor(r, c);
+        if (Math.hypot(px - a.x, py - a.y) > S * 0.66) return null;
+        return { r: r, c: c };
+    }
+
+    // 非绕边相邻的连通块（用于把网画成一团团而不是硬矩形）
+    function clusters(cells) {
+        var set = {}; for (var i = 0; i < cells.length; i++) set[cells[i][0]*N + cells[i][1]] = 1;
+        var visited = {}, out = [];
+        for (var j = 0; j < cells.length; j++) {
+            var sr = cells[j][0], sc = cells[j][1];
+            if (visited[sr*N + sc]) continue;
+            var comp = [], stack = [[sr, sc]];
+            while (stack.length) {
+                var p = stack.pop(), rr = p[0], cc = p[1];
+                if (visited[rr*N + cc]) continue;
+                visited[rr*N + cc] = 1; comp.push([rr, cc]);
+                var nbs = [[rr-1,cc],[rr+1,cc],[rr,cc-1],[rr,cc+1]];
+                for (var k = 0; k < 4; k++) {
+                    var nr = nbs[k][0], nc = nbs[k][1];
+                    if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && set[nr*N + nc] && !visited[nr*N + nc]) stack.push([nr, nc]);
+                }
+            }
+            out.push(comp);
+        }
+        return out;
+    }
+    function bboxOf(comp) {
+        var r0 = 9, c0 = 9, r1 = -1, c1 = -1;
+        for (var i = 0; i < comp.length; i++) {
+            r0 = Math.min(r0, comp[i][0]); c0 = Math.min(c0, comp[i][1]);
+            r1 = Math.max(r1, comp[i][0]); c1 = Math.max(c1, comp[i][1]);
+        }
+        return { r0: r0, c0: c0, r1: r1, c1: c1 };
+    }
+    // 一个连通块在环面上需要额外出现的偏移（单位：格）
+    function ghostOffsets(comp) {
+        var h0 = false, h3 = false, v0 = false, v3 = false;
+        for (var i = 0; i < comp.length; i++) {
+            if (comp[i][1] === 0) h0 = true; if (comp[i][1] === 3) h3 = true;
+            if (comp[i][0] === 0) v0 = true; if (comp[i][0] === 3) v3 = true;
+        }
+        // 偏移必须是「整张图」的宽度/高度（4 格），而不是 1 格：
+        // 贴下边的块，回声要落到网格「上方」（第 -1 排），而不是落回第 2 排压住别的格子。
+        // 原来写 -1 会让回声叠在网格内部，看起来就像网圈住了礁石。
+        var off = [];
+        if (h0) off.push([0, 4]); if (h3) off.push([0, -4]);
+        if (v0) off.push([4, 0]); if (v3) off.push([-4, 0]);
+        if (v0 && h0) off.push([4, 4]); if (v0 && h3) off.push([4, -4]);
+        if (v3 && h0) off.push([-4, 4]); if (v3 && h3) off.push([-4, -4]);
+        return off;
+    }
+
+    // ===== 绘制 =====
+    function blit(spr, x, y, size, alpha, flip) {
+        g.save(); g.globalAlpha = (alpha == null ? 1 : alpha);
+        g.translate(x, y); if (flip) g.scale(-1, 1);
+        g.drawImage(spr, -size/2, -size/2, size, size);
+        g.restore();
+    }
+    // 2×2 棋盘抖动图案，只建一次；用来给大块纯色加颗粒
+    var _ditherPat = null;
+    function ditherPat() {
+        if (_ditherPat) return _ditherPat;
+        var s = document.createElement('canvas'); s.width = s.height = 4;
+        var c = s.getContext('2d');
+        c.fillStyle = 'rgba(160,220,255,.05)';
+        c.fillRect(0, 0, 2, 2); c.fillRect(2, 2, 2, 2);
+        _ditherPat = g.createPattern(s, 'repeat');
+        return _ditherPat;
+    }
+    function drawRays(now) {
+        g.save(); g.globalCompositeOperation = 'lighter';
+        // 时间量化到 1/12 秒：光柱按帧跳动，不做连续漂移
+        var q = Math.floor(now / 83) * 83;
+        for (var i = 0; i < 3; i++) {
+            var x = Math.round(OFF + ((i * 97) % (3*S)) + Math.sin(q*0.0002 + i*2) * 8);
+            var a = 0.05 + 0.02 * Math.sin(q*0.001 + i*2.4);
+            // 平涂而不是渐变：光柱是一块硬边的斜四边形
+            g.fillStyle = 'rgba(120,200,255,' + (a * 1.7) + ')';
+            g.beginPath(); g.moveTo(x - 14, 0); g.lineTo(x + 14, 0); g.lineTo(x + 64, H); g.lineTo(x - 44, H); g.closePath(); g.fill();
+        }
+        g.restore();
+    }
+
+    function drawBubbles() {
+        for (var i = 0; i < bubbles.length; i++) {
+            var b = bubbles[i];
+            // 气泡是方块：尺寸取偶数，落点取整，保证边缘落在像素格上
+            var sz = Math.max(2, Math.round(b.s) * 2);
+            g.fillStyle = 'rgba(148,200,255,' + b.a + ')';
+            g.fillRect(Math.round(b.x - sz / 2), Math.round(b.y - sz / 2), sz, sz);
+        }
+    }
+
+    function spriteFor(v) { return v === '1' ? fishSprite : (v === '0' ? rockSprite : urchinSprite); }
+
+    function drawNet(net, color, tintA, ropeA) {
+        // 按连通块画方绳（主位置 + 回声位置）。不做逐鱼光晕，画面干净些。
+        var cls = clusters(net.cells);
+        for (var k = 0; k < cls.length; k++) {
+            var bb = bboxOf(cls[k]);
+            var offs = ghostOffsets(cls[k]);
+            drawClusterRope(bb, offs, color, ropeA);
+        }
+    }
+    function drawClusterRope(bb, offs, color, ropeA) {
+        var pad = S * 0.30;
+        // 鱼在格子中心，边界框按中心间距 (c1-c0)*S 计算，避免多算一格罩到隔壁礁石
+        var main = { x: OFF + bb.c0*S - pad, y: OFF + bb.r0*S - pad, w: (bb.c1-bb.c0)*S + pad*2, h: (bb.r1-bb.r0)*S + pad*2 };
+        ropeRect(main.x, main.y, main.w, main.h, color, ropeA);
+        for (var i = 0; i < offs.length; i++) {
+            var ox = offs[i][1]*S, oy = offs[i][0]*S;
+            ropeRect(main.x + ox, main.y + oy, main.w, main.h, color, ropeA * 0.45);
+        }
+    }
+    function ropeRect(x, y, w, h, color, a) {
+        // 网兜改成直角方框：线宽取偶数 + 坐标取整，横竖两笔都落在整像素上，不带抗锯齿
+        x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+        g.fillStyle = hexA(color, a * 0.12);
+        g.fillRect(x, y, w, h);
+        g.lineCap = 'butt'; g.lineJoin = 'miter';
+        // 深色底绳
+        g.strokeStyle = 'rgba(3,16,25,' + (a*0.9) + ')'; g.lineWidth = 6;
+        g.strokeRect(x, y, w, h);
+        // 彩色主绳
+        g.strokeStyle = hexA(color, a); g.lineWidth = 4;
+        g.strokeRect(x, y, w, h);
+    }
+
+    // 悬停：高亮相邻关系（含绕边）
+    function drawHoverNeighbors(r, c, now) {
+        var a = anchor(r, c);
+        g.strokeStyle = 'rgba(94,234,212,0.55)'; g.lineWidth = 2; g.setLineDash([5, 6]);
+        var nbs = [[r-1,c],[r+1,c],[r,c-1],[r,c+1]];
+        for (var i = 0; i < 4; i++) {
+            var nr = nbs[i][0], nc = nbs[i][1];
+            var wrap = nr < 0 || nr > 3 || nc < 0 || nc > 3;
+            var tr = mod(nr), tc = mod(nc);
+            var target = null;
+            if (wrap) {
+                // 指向回声位置（对边的淡影）
+                var p = positions(tr, tc);
+                for (var j = 0; j < p.length; j++) if (p[j].ghost) { target = p[j]; }
+            }
+            if (!target) target = anchor(tr, tc);
+            g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(target.x, target.y); g.stroke();
+        }
+        g.setLineDash([]);
+        // 高亮当前鱼：四角括号（像素游戏里的准星），不是一圈圆
+        var cx = Math.round(a.x), cy = Math.round(a.y), q = Math.round(S * 0.44), e = 9;
+        g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 3;
+        g.lineCap = 'butt'; g.lineJoin = 'miter';
+        g.beginPath();
+        g.moveTo(cx - q, cy - q + e); g.lineTo(cx - q, cy - q); g.lineTo(cx - q + e, cy - q);
+        g.moveTo(cx + q - e, cy - q); g.lineTo(cx + q, cy - q); g.lineTo(cx + q, cy - q + e);
+        g.moveTo(cx + q, cy + q - e); g.lineTo(cx + q, cy + q); g.lineTo(cx + q - e, cy + q);
+        g.moveTo(cx - q + e, cy + q); g.lineTo(cx - q, cy + q); g.lineTo(cx - q, cy + q - e);
+        g.stroke();
+    }
+
+    function draw() {
+        var now = performance.now();
+        g.clearRect(0, 0, W, H);
+        g.imageSmoothingEnabled = false;
+
+        // 开放海域背景：三层硬色标 = 三层水色，再压一层 2×2 棋盘抖动做颗粒
+        var bg = g.createLinearGradient(0, 0, 0, H);
+        bg.addColorStop(0, '#0c2b40'); bg.addColorStop(0.34, '#0c2b40');
+        bg.addColorStop(0.34, '#0a2235'); bg.addColorStop(0.67, '#0a2235');
+        bg.addColorStop(0.67, '#071a29'); bg.addColorStop(1, '#071a29');
+        g.fillStyle = bg; g.fillRect(0, 0, W, H);
+        g.fillStyle = ditherPat(); g.fillRect(0, 0, W, H);
+        drawRays(now);
+        drawBubbles();
+
+        // 回声（边缘鱼在对边的淡影）——这是「真的能绕」的静止提示
+        for (var r = 0; r < N; r++) for (var c = 0; c < N; c++) {
+            if (c === 0 || c === 3 || r === 0 || r === 3) {
+                var ps = positions(r, c);
+                for (var i = 0; i < ps.length; i++) if (ps[i].ghost) {
+                    blit(spriteFor(gridAt(r, c)), ps[i].x, ps[i].y, S*0.5, 0.22, hash(r,c) > 0.5);
+                }
+            }
+        }
+
+        // 主精灵（鱼会游动）
+        for (var rr = 0; rr < N; rr++) for (var cc = 0; cc < N; cc++) {
+            var v = gridAt(rr, cc), a = anchor(rr, cc);
+            var dx = 0, dy = 0;
+            if (v === '1') {
+                var ph = rr*1.3 + cc*2.1;
+                dx = Math.sin(now*0.0011 + ph)*5; dy = Math.cos(now*0.0009 + ph*1.3)*4;
+            } else if (v === 'X') {
+                dy = Math.sin(now*0.002 + rr + cc)*1.5;
+            }
+            blit(spriteFor(v), a.x + dx, a.y + dy, v === '0' ? S*0.5 : S*0.6, 1, v === '1' && hash(rr,cc) > 0.5);
+        }
+
+        // 悬停相邻提示
+        if (hover && !(drag && drag.active)) drawHoverNeighbors(hover.r, hover.c, now);
+
+        // 已下的网
+        for (var n = 0; n < nets.length; n++) drawNet(nets[n], nets[n].color, 0.22, 0.9);
+
+        // 拖拽预览
+        if (drag && drag.active) {
+            var res = resolveNet(drag.r0, drag.c0, drag.r1, drag.c1);
+            drawNet({ cells: res.cells }, res.ok ? '#34d399' : '#f87171', 0.26, 0.8);
+        }
+
+        // 环绕演示鱼
+        if (wrapAnim.active) {
+            var el = now - wrapAnim.start, dur = 2600;
+            if (el > dur) wrapAnim.active = false;
+            else {
+                var span = 6*S;
+                var x = OFF - S + ((el / dur) * span) % span;
+                var y = OFF + 1.5*S;
+                drawDemoFish(x, y, now); drawDemoFish(x - span, y, now);
+            }
+        }
+    }
+    function drawDemoFish(x, y, now) {
+        var bob = Math.sin(now*0.006) * 2;
+        blit(fishSprite, x, y + bob, S*0.6, 1, false);   // 只有鱼本身，不带光晕
+    }
+
+    function loop() { draw(); requestAnimationFrame(loop); }
+
+    // ===== 气泡 =====
+    function updateBubbles() {
+        if (bubbles.length < 16) bubbles.push({
+            x: Math.random()*W, y: H + Math.random()*20, s: 1 + Math.random()*2.5,
+            a: 0.12 + Math.random()*0.25, sp: 0.2 + Math.random()*0.4
+        });
+        for (var i = 0; i < bubbles.length; i++) {
+            bubbles[i].y -= bubbles[i].sp; bubbles[i].x += Math.sin(bubbles[i].y*0.02 + i)*0.1;
+            if (bubbles[i].y < -4) { bubbles[i].y = H + 8; bubbles[i].x = Math.random()*W; }
+        }
+    }
+
+    // ===== 交互 =====
+    var press = null;
+    cv.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        hideBubble();
+        initAudio();
+        var p = toCanvas(e), cell = cellAt(p.x, p.y);
+        if (!cell) return;
+        press = { r: cell.r, c: cell.c, x: p.x, y: p.y };
+        drag = { r0: cell.r, c0: cell.c, r1: cell.r, c1: cell.c, active: false };
+        hover = null;
+    });
+    window.addEventListener('pointermove', function (e) {
+        var p = toCanvas(e);
+        if (drag) {
+            if (!drag.active) {
+                var dx = p.x - press.x, dy = p.y - press.y;
+                if (dx*dx + dy*dy > 36) { drag.active = true; whoosh(); }
+            }
+            if (drag.active) {
+                var cell = cellAt(p.x, p.y);
+                if (cell) { drag.r1 = cell.r; drag.c1 = cell.c; }
+            }
+        } else {
+            hover = cellAt(p.x, p.y);
+        }
+    });
+    window.addEventListener('pointerup', function () {
+        if (!drag) return;
+        if (!drag.active) {
+            showInfo(drag.r0, drag.c0);
+            sndTick();
+        } else {
+            var res = resolveNet(drag.r0, drag.c0, drag.r1, drag.c1);
+            if (res.ok) {
+                var color = NET_COLORS[nets.length % NET_COLORS.length];
+                var te = netTermElim(res.cells);
+                nets.push({ cells: res.cells, term: te.term, elim: te.elim, color: color });
+                flash = null;
+                if (!complete()) sndSuccess();
+            } else {
+                flash = { msg: res.reason || '网里不能有礁石，或不是 2 的幂', kind: 'bad' };
+                sndError();
+            }
+        }
+        drag = null; press = null;
+        refresh();
+    });
+    window.addEventListener('pointercancel', function () { drag = null; press = null; });
+
+    function showInfo(r, c) {
+        var v = gridAt(r, c);
+        var bin = cellBinary(r, c), gray = binToGray4(bin);
+        var label = v === '1' ? '鱼（值 1）' : (v === '0' ? '礁石（值 0）' : '海胆（无关心）');
+        var html = '<span class="val">' + label + '</span><br>二进制 <span class="mono">' + bin + '</span> · 格雷码 <span class="mono">' + gray + '</span>';
+        var inNets = nets.filter(function (n) { return n.cells.some(function (p) { return p[0] === r && p[1] === c; }); });
+        if (inNets.length) {
+            html += '<br>已入网 → <span class="mono">' + inNets.map(function (n) { return n.term; }).join(' · ') + '</span>';
+            if (inNets[0].elim.length) html += '<br>消去变量 ' + inNets[0].elim.join('、');
+        } else if (v === '1') {
+            html += '<br>提示：把它和<b>相邻</b>的鱼一起圈住，即可消去变量。';
+        }
+        var rect = cv.getBoundingClientRect();
+        var scale = rect.width / W;
+        var a = anchor(r, c);
+        var x = rect.left + a.x*scale, y = rect.top + a.y*scale;
+        bubbleEl.innerHTML = html;
+        bubbleEl.style.display = 'block';
+        var bw = bubbleEl.offsetWidth, bh = bubbleEl.offsetHeight;
+        bubbleEl.style.left = Math.min(x + 18, window.innerWidth - bw - 12) + 'px';
+        bubbleEl.style.top = Math.min(y - bh - 16, window.innerHeight - bh - 12) + 'px';
+        hideTimer = setTimeout(hideBubble, 3000);
+    }
+    var hideTimer = null;
+    function hideBubble() { if (hideTimer) clearTimeout(hideTimer); bubbleEl.style.display = 'none'; }
+
+    // ===== 控制 =====
+    document.getElementById('undo').addEventListener('click', function () { nets.pop(); flash = null; refresh(); });
+    document.getElementById('clear').addEventListener('click', function () { nets = []; flash = null; refresh(); });
+    nextBtn.addEventListener('click', function () {
+        levelIdx = (levelIdx + 1) % LEVELS.length;
+        nets = []; flash = null; finishShown = false; finishEl.classList.remove('show'); refresh();
+        // 首次进入海胆关 → 讲清楚无关项怎么用，再让玩家动手
+        if (levelIdx === URCHIN_LEVEL && !tut.seen.urchin) {
+            setTimeout(function () { tutOpen('urchin'); }, 520);
+        }
+    });
+    formulaBtn.addEventListener('click', function () {
+        showFormula = !showFormula; formulaBtn.classList.toggle('toggle-on', showFormula); refresh();
+    });
+    document.getElementById('wrapBtn').addEventListener('click', function () {
+        wrapAnim.active = true; wrapAnim.start = performance.now();
+    });
+    document.getElementById('helpBtn').addEventListener('click', function () { document.getElementById('help').classList.add('show'); });
+    document.getElementById('helpClose').addEventListener('click', function () { document.getElementById('help').classList.remove('show'); });
+
+    // ===== 面板 =====
+    function refresh() {
+        var L = LEVELS[levelIdx];
+        levelTagEl.textContent = '第 ' + (levelIdx + 1) + ' / ' + LEVELS.length + ' 关';
+        levelNameEl.textContent = L.name;
+        netsUsedEl.textContent = nets.length + ' 张 / 最优 ' + L.optimal + ' 张';
+        var done = complete();
+        var star = done ? (nets.length <= L.optimal ? 3 : (nets.length <= L.optimal + 1 ? 2 : 1)) : 0;
+        starsEl.textContent = '★★★'.slice(0, star) + '☆☆☆'.slice(star);
+
+        // 海胆关通了却没圈海胆：不扣分，但把「还能更省」那一步点出来
+        var urchinTip = (levelIdx === URCHIN_LEVEL && !usesUrchin())
+            ? '<br><span class="hint">海胆还没用上 —— 把这两只一起圈进来，网从 1×4 长成 2×4，再多消一个变量。</span>'
+            : '';
+
+        var m = '';
+        if (flash) { m = '<span class="bad">✕ ' + flash.msg + '</span>'; }
+        else if (done) { m = '<span class="ok">✓ 鱼群全部落网' + (nets.length <= L.optimal ? ' · 已是最优！' : '（还可再省网）') + '</span>' + urchinTip; }
+        else if (nets.length) { m = '<span class="hint">已下 ' + nets.length + ' 张网 · ' + LEVEL_HINT[levelIdx] + '</span>'; }
+        else { m = '<span class="hint">' + LEVEL_HINT[levelIdx] + '</span>'; }
+        msgEl.innerHTML = m;
+
+        if (showFormula) {
+            var html = 'F = ' + (nets.length ? nets.map(function (n) { return n.term; }).join('  +  ') : '未开始');
+            html += '<br>' + nets.map(function (n, i) {
+                return '<span class="chip" style="color:' + n.color + ';border-color:' + n.color + '">网' + (i+1) + ' → ' + n.term + '</span>';
+            }).join('');
+            formulaEl.innerHTML = html; formulaEl.classList.add('show');
+        } else formulaEl.classList.remove('show');
+
+        nextBtn.disabled = !done;
+        nextLabelEl.textContent = (levelIdx === LEVELS.length - 1 && done) ? '重新开始' : '下一关';
+
+        if (!done) finishShown = false;
+        if (done && !finishShown) {
+            finishShown = true;
+            sndComplete();
+            if (window.parent !== window) {
+                window.parent.postMessage({
+                    type: 'abyss:lesson-complete', version: 1,
+                    missionId: 'logic-kmap', level: levelIdx + 1,
+                    stars: star, netsUsed: nets.length, optimal: L.optimal
+                }, window.location.protocol === 'file:' ? '*' : window.location.origin);
+            }
+            finishTextEl.textContent = '用 ' + nets.length + ' 张网（最优 ' + L.optimal + ' 张）捕完全部鱼群'
+                + (urchinTip ? '。试试把海胆也圈进来，F 还能更短' : '');
+            finishEl.classList.add('show');
+        }
+    }
+    document.getElementById('finishStay').addEventListener('click', function () { finishEl.classList.remove('show'); });
+    document.getElementById('finishNext').addEventListener('click', function () { finishEl.classList.remove('show'); nextBtn.click(); });
+    finishEl.addEventListener('click', function (e) { if (e.target.id !== 'finishNext' && e.target.id !== 'finishStay') finishEl.classList.remove('show'); });
+
+    // ===== 下潜过场：全屏 2D 像素潜水员 =====
+    var diveEl = document.getElementById('dive');
+    var diveCv = document.getElementById('diveCv');
+    var dg = diveCv.getContext('2d');
+    var diveDepthEl = document.getElementById('diveDepth');
+    var divePromptEl = document.getElementById('divePrompt');
+    var diveTargetEl = document.getElementById('diveTarget');
+    var diveDistEl = document.getElementById('diveDist');
+    var REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    // 每帧都会刷新的读数：只在文字真的变了才写 DOM，避免 60 次/秒的无效重排
+    function setText(el, v) { if (el.textContent !== v) el.textContent = v; }
+
+    var DW = 480, DH = 270;                 // 低分辨率缓冲（每 1 像素放大成 4 屏幕像素）
+    var DIVE_SPEED = 62, DIVE_ACC = 380;
+    var dive = {
+        active: false, t: 0, last: 0, flash: 0, done: false, near: false,
+        diver: { x: 90, y: 135, vx: 0, vy: 0, dir: 1, moving: false },
+        bubbles: [], rays: [], bgFish: [], fish: [], keys: {}, target: { x: 0, y: 0 }
+    };
+
+    // 潜水员精灵：4 个姿势（静止 / 静止上浮 / 摆尾 A / 摆尾 B），左右各烘焙一份
+    var DIVER_POSES = [{ k: 0, b: 0 }, { k: 0, b: 1 }, { k: 1, b: 0 }, { k: -1, b: 1 }];
+    function mkDiver(dir, kick, bob) {
+        var s = document.createElement('canvas'); s.width = s.height = 24;
+        var c = s.getContext('2d');
+        c.save();
+        if (dir < 0) { c.translate(24, 0); c.scale(-1, 1); }   // 朝左：整体镜像
+        var y = bob;
+        // 氧气瓶（背在身后）
+        c.fillStyle = '#8d9dad'; c.fillRect(3, 7 + y, 6, 11);
+        c.fillStyle = '#67788a'; c.fillRect(3, 16 + y, 6, 2);
+        c.fillStyle = '#c2cede'; c.fillRect(4, 8 + y, 2, 6);
+        c.fillStyle = '#4d5c6b'; c.fillRect(7, 7 + y, 1, 11);
+        // 头 + 头带
+        c.fillStyle = '#f2c396'; c.fillRect(9, 3 + y, 9, 9);
+        c.fillStyle = '#2b3a4a'; c.fillRect(9, 3 + y, 10, 2);
+        // 潜水镜
+        c.fillStyle = '#f5b041'; c.fillRect(11, 5 + y, 9, 6);
+        c.fillStyle = '#7fe8ff'; c.fillRect(12, 6 + y, 7, 4);
+        c.fillStyle = '#e6fbff'; c.fillRect(13, 7 + y, 2, 2);
+        // 呼吸器
+        c.fillStyle = '#3a4a5c'; c.fillRect(18, 10 + y, 4, 2);
+        // 身体
+        c.fillStyle = '#f2a13c'; c.fillRect(8, 11 + y, 10, 7);
+        c.fillStyle = '#d98a25'; c.fillRect(8, 15 + y, 10, 1);
+        c.fillStyle = '#3a4a5c'; c.fillRect(8, 17 + y, 10, 2);
+        // 手臂
+        c.fillStyle = '#e0912f'; c.fillRect(17, 12 + y, 4, 3);
+        c.fillStyle = '#f2c396'; c.fillRect(20, 12 + y, 2, 3);
+        // 腿
+        c.fillStyle = '#f2a13c'; c.fillRect(10, 19 + y, 3, 2); c.fillRect(15, 19 + y, 3, 2);
+        // 脚蹼：前后交替摆动
+        c.fillStyle = '#37485c';
+        c.fillRect(8 - kick, 21 + y, 6, 2);
+        c.fillRect(14 + kick, 21 + y, 6, 2);
+        c.restore();
+        return s;
+    }
+    var diverR = [], diverL = [];
+    for (var di = 0; di < DIVER_POSES.length; di++) {
+        diverR.push(mkDiver(1, DIVER_POSES[di].k, DIVER_POSES[di].b));
+        diverL.push(mkDiver(-1, DIVER_POSES[di].k, DIVER_POSES[di].b));
+    }
+
+    function diveResize() {
+        var vw = window.innerWidth, vh = window.innerHeight;
+        DW = Math.max(260, Math.round(vw / 4));
+        DH = Math.max(170, Math.round(vh / 4));
+        diveCv.width = DW; diveCv.height = DH;
+        dg.imageSmoothingEnabled = false;   // 缩放后保持硬边像素
+    }
+    function diveInit() {
+        diveResize();
+        dive.t = 0; dive.flash = 0; dive.done = false; dive.near = false; dive.nearShown = false;
+        dive.diver = { x: DW * 0.13, y: DH * 0.52, vx: 0, vy: 0, dir: 1, moving: false };
+        dive.keys = {}; dive.bubbles = [];
+        dive.rays = [];
+        for (var i = 0; i < 5; i++) dive.rays.push({
+            x: Math.random() * DW, w: 9 + Math.random() * 24,
+            a: 0.03 + Math.random() * 0.05, sp: 2 + Math.random() * 5
+        });
+        dive.bgFish = [];
+        for (var j = 0; j < 10; j++) dive.bgFish.push({
+            x: Math.random() * DW, y: 22 + Math.random() * (DH - 80),
+            sp: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 8),
+            s: 3 + Math.random() * 4, a: 0.10 + Math.random() * 0.16, ph: Math.random() * 6.28
+        });
+        // 鱼群：目标位置周围散布一圈
+        var cx = DW * 0.74, cy = DH * 0.5;
+        dive.target = { x: cx, y: cy };
+        dive.fish = [];
+        for (var k = 0; k < 10; k++) {
+            var ang = k / 10 * Math.PI * 2;
+            dive.fish.push({
+                hx: cx + Math.cos(ang) * (26 + (k % 3) * 15),
+                hy: cy + Math.sin(ang) * (20 + (k % 2) * 13),
+                x: cx, y: cy, ph: Math.random() * 6.28, s: 5 + Math.random() * 3
+            });
+        }
+        diveDepthEl.textContent = '−250 m';
+        diveDistEl.className = 'dive-dist';
+        diveDistEl.textContent = '距鱼群 —';
+        diveTargetEl.textContent = LEVELS[levelIdx].name;
+        divePromptEl.className = 'dive-prompt';
+        divePromptEl.innerHTML = '按 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 游动 · 靠近鱼群下潜捕鱼';
+    }
+
+    function diveOpen() {
+        diveInit();
+        dive.active = true; dive.last = performance.now();
+        diveEl.classList.add('show');
+        requestAnimationFrame(diveLoop);
+    }
+    function diveClose(reveal) {
+        dive.active = false;
+        updateSwim(0);   // 过场结束，水流声淡出
+        diveEl.classList.remove('show');
+        if (reveal) {
+            var st = document.querySelector('.stage');
+            st.classList.remove('reveal'); void st.offsetWidth; st.classList.add('reveal');
+        }
+        // 首次抵达卡诺图界面 → 弹出动态教学
+        if (!tut.seen.karnaugh) setTimeout(function () { tutOpen('karnaugh'); }, 720);
+    }
+    function diveSkip() { if (dive.active) { diveClose(true); sndTick(); } }
+    function diveFinish() {
+        if (!dive.active || dive.done) return;
+        dive.done = true; dive.flash = 0.001;
+        sndSuccess();
+        setTimeout(function () { diveClose(true); }, 460);
+    }
+
+    window.addEventListener('keydown', function (e) {
+        if (!dive.active) return;
+        var k = e.key.toLowerCase();
+        if (k === 'w' || k === 'a' || k === 's' || k === 'd' || k === ' ' || k === 'escape') {
+            e.preventDefault();
+            initAudio();
+            dive.keys[k] = true;
+            if (k === ' ' && dive.near) diveFinish();
+            if (k === 'escape') diveSkip();
+        }
+    });
+    window.addEventListener('keyup', function (e) {
+        if (!dive.active) return;
+        dive.keys[e.key.toLowerCase()] = false;
+    });
+    document.getElementById('diveSkip').addEventListener('click', diveSkip);
+    document.getElementById('diveBtn').addEventListener('click', function () { diveOpen(); });
+
+    function diveUpdate(dt) {
+        var d = dive.diver;
+        var ax = (dive.keys['d'] ? 1 : 0) - (dive.keys['a'] ? 1 : 0);
+        var ay = (dive.keys['s'] ? 1 : 0) - (dive.keys['w'] ? 1 : 0);
+        var len = Math.hypot(ax, ay) || 1;
+        d.vx += (ax / len) * DIVE_ACC * dt;
+        d.vy += (ay / len) * DIVE_ACC * dt;
+        var damp = Math.pow(0.0016, dt);          // 水的阻力
+        d.vx *= damp; d.vy *= damp;
+        d.x += d.vx * dt; d.y += d.vy * dt;
+        d.x = Math.max(14, Math.min(DW - 40, d.x));
+        d.y = Math.max(18, Math.min(DH - 50, d.y));   // 别沉进海床剪影里
+        var speed = Math.hypot(d.vx, d.vy);
+        d.moving = speed > 6;
+        if (Math.abs(d.vx) > 4) d.dir = d.vx > 0 ? 1 : -1;
+
+        // 游泳声：越游越快，水流声越响、越亮；停下来就淡出
+        if (AC && swimNode) {
+            updateSwim(Math.min(1, speed / DIVE_SPEED));
+            if (d.moving) {
+                swimBlipTimer -= dt;
+                if (swimBlipTimer <= 0) { swimBlip(); swimBlipTimer = 0.34 + Math.random() * 0.42; }
+            } else swimBlipTimer = 0;
+        }
+
+        // 吐泡泡
+        if (d.moving && Math.random() < dt * 14) dive.bubbles.push({
+            x: d.x + d.dir * 9, y: d.y - 8, r: 1 + Math.random() * 2,
+            vy: -14 - Math.random() * 16, ph: Math.random() * 6.28, life: 1
+        });
+        for (var i = dive.bubbles.length - 1; i >= 0; i--) {
+            var b = dive.bubbles[i];
+            b.y += b.vy * dt; b.x += Math.sin(dive.t * 2 + b.ph) * 6 * dt;
+            b.life -= dt * 0.5;
+            if (b.life <= 0 || b.y < -4) dive.bubbles.splice(i, 1);
+        }
+
+        // 光束缓慢横移
+        for (var r = 0; r < dive.rays.length; r++) {
+            dive.rays[r].x += dive.rays[r].sp * dt;
+            if (dive.rays[r].x > DW + 60) dive.rays[r].x = -70;
+        }
+        // 背景鱼群巡游
+        for (var f = 0; f < dive.bgFish.length; f++) {
+            var bf = dive.bgFish[f];
+            bf.x += bf.sp * dt;
+            bf.y += Math.sin(dive.t * 1.2 + bf.ph) * 5 * dt;
+            if (bf.x < -20) bf.x = DW + 20;
+            if (bf.x > DW + 20) bf.x = -20;
+        }
+        // 鱼群绕目标点轻微游动
+        for (var k = 0; k < dive.fish.length; k++) {
+            var fs = dive.fish[k];
+            fs.x += (fs.hx + Math.sin(dive.t * 1.1 + fs.ph) * 7 - fs.x) * Math.min(1, dt * 3);
+            fs.y += (fs.hy + Math.cos(dive.t * 0.9 + fs.ph) * 6 - fs.y) * Math.min(1, dt * 3);
+        }
+
+        // 靠近鱼群 → 提示切换
+        var dist = Math.hypot(d.x - dive.target.x, d.y - dive.target.y);
+        dive.near = dist < 76;
+        if (dive.near && !dive.nearShown) {
+            dive.nearShown = true;
+            divePromptEl.className = 'dive-prompt hot';
+            divePromptEl.innerHTML = '发现鱼群！按 <kbd>空格</kbd> 展开卡诺图撒网';
+            diveDistEl.className = 'dive-dist hot';
+            diveDistEl.textContent = '已抵达 · 按空格展开';
+            sndTick();
+        } else if (!dive.near && dive.nearShown) {
+            dive.nearShown = false;
+            divePromptEl.className = 'dive-prompt';
+            divePromptEl.innerHTML = '按 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 游动 · 靠近鱼群下潜捕鱼';
+            diveDistEl.className = 'dive-dist';
+        }
+        if (!dive.near) setText(diveDistEl, '距鱼群 ' + Math.round(dist));
+        setText(diveDepthEl, '−' + Math.round(250 + (d.y / DH) * 600) + ' m');
+        dive.t += dt;
+    }
+
+    // 潜水员/鱼的通用像素块
+    function dFish(x, y, s, dir, col, alpha) {
+        dg.save(); dg.globalAlpha = alpha; dg.fillStyle = col;
+        var w = Math.max(2, Math.round(s)), h = Math.max(2, Math.round(s * 0.6));
+        var x0 = Math.round(x - w / 2), y0 = Math.round(y - h / 2);
+        dg.fillRect(x0, y0, w, h);                                   // 身体
+        dg.fillRect(x0 - dir * (w / 2 + 2), y0, 2, h);               // 尾柄
+        dg.fillRect(x0 - dir * (w / 2 + 4), y0 - h, 2, h * 2);       // 尾鳍
+        dg.restore();
+    }
+    function diveRender() {
+        // 海水：四层硬色标 —— 低色深的「分层水深」，不是平滑渐变
+        var grd = dg.createLinearGradient(0, 0, 0, DH);
+        grd.addColorStop(0, '#0d2b3e'); grd.addColorStop(0.25, '#0d2b3e');
+        grd.addColorStop(0.25, '#0a2334'); grd.addColorStop(0.5, '#0a2334');
+        grd.addColorStop(0.5, '#071b28'); grd.addColorStop(0.75, '#071b28');
+        grd.addColorStop(0.75, '#030b12'); grd.addColorStop(1, '#030b12');
+        dg.fillStyle = grd; dg.fillRect(0, 0, DW, DH);
+
+        // 斜射光束：平涂的硬边四边形
+        dg.save(); dg.globalCompositeOperation = 'screen';
+        for (var i = 0; i < dive.rays.length; i++) {
+            var r = dive.rays[i];
+            dg.fillStyle = 'rgba(130,215,255,' + (r.a * 1.5) + ')';
+            dg.beginPath();
+            dg.moveTo(Math.round(r.x), 0); dg.lineTo(Math.round(r.x + r.w), 0);
+            dg.lineTo(Math.round(r.x + r.w + 44), DH); dg.lineTo(Math.round(r.x + 44), DH);
+            dg.closePath(); dg.fill();
+        }
+        dg.restore();
+
+        // 远处背景鱼群
+        for (var b = 0; b < dive.bgFish.length; b++) {
+            var bf = dive.bgFish[b];
+            dFish(bf.x, bf.y, bf.s, bf.sp > 0 ? 1 : -1, '#6fb6d8', bf.a);
+        }
+
+        // 海床剪影
+        dg.fillStyle = '#04101a';
+        dg.beginPath(); dg.moveTo(0, DH);
+        for (var x = 0; x <= DW; x += 20) {
+            var hh = 22 + Math.sin(x * 0.05) * 7 + Math.sin(x * 0.017) * 11;
+            dg.lineTo(x, DH - hh);
+        }
+        dg.lineTo(DW, DH); dg.closePath(); dg.fill();
+
+        // 目标鱼群：亮度随呼吸变化，但没有光晕
+        var pulse = 0.72 + Math.sin(dive.t * 2.4) * 0.28;
+        for (var k = 0; k < dive.fish.length; k++) {
+            var fs = dive.fish[k];
+            dFish(fs.x, fs.y, fs.s, 1, '#f5b041', 0.62 + pulse * 0.38);
+        }
+
+        // 鱼群准星：四角括号随呼吸缩放，一眼就知道该往哪游
+        var cx0 = dive.target.x, cy0 = dive.target.y, g3 = 42 + pulse * 7;
+        dg.save();
+        dg.strokeStyle = 'rgba(245,176,65,' + (0.3 + pulse * 0.5) + ')';
+        dg.lineWidth = 2;
+        for (var ci = 0; ci < 4; ci++) {
+            var sx = ci === 0 || ci === 2 ? -1 : 1, sy = ci < 2 ? -1 : 1;
+            var px = cx0 + sx * g3, py = cy0 + sy * g3;
+            dg.beginPath();
+            dg.moveTo(px - sx * 13, py);
+            dg.lineTo(px, py);
+            dg.lineTo(px, py - sy * 13);
+            dg.stroke();
+        }
+        dg.restore();
+
+        // 上升气泡
+        for (var j = 0; j < dive.bubbles.length; j++) {
+            var bb = dive.bubbles[j];
+            dg.save(); dg.globalAlpha = Math.max(0, Math.min(0.55, bb.life * 0.55));
+            dg.fillStyle = '#bfe9ff';
+            dg.fillRect(Math.round(bb.x), Math.round(bb.y), Math.round(bb.r), Math.round(bb.r));
+            dg.restore();
+        }
+
+        // 潜水员
+        var d = dive.diver;
+        var seq = d.moving ? [2, 3] : [0, 1];
+        var fi = seq[Math.floor(dive.t * (d.moving ? 9 : 1.8)) % seq.length];
+        var img = d.dir > 0 ? diverR[fi] : diverL[fi];
+        dg.drawImage(img, Math.round(d.x - 12), Math.round(d.y - 12));
+        // 离得远时，在潜水员旁边浮出一个指向鱼群的箭头
+        var ddx = dive.target.x - d.x, ddy = dive.target.y - d.y;
+        var far = Math.hypot(ddx, ddy);
+        if (far > 120 && !dive.done) {
+            var ang = Math.atan2(ddy, ddx);
+            dg.save();
+            dg.globalAlpha = Math.min(1, (far - 120) / 60) * (0.5 + Math.sin(dive.t * 5) * 0.35);
+            dg.translate(Math.round(d.x + Math.cos(ang) * 36), Math.round(d.y + Math.sin(ang) * 36));
+            dg.rotate(ang);
+            dg.fillStyle = '#7fe8ff';
+            dg.beginPath(); dg.moveTo(9, 0); dg.lineTo(-5, -6); dg.lineTo(-5, 6); dg.closePath(); dg.fill();
+            dg.restore();
+        }
+
+        // 展开卡诺图时的闪光
+        if (dive.flash > 0) {
+            dg.save(); dg.globalCompositeOperation = 'screen';
+            // 展开卡诺图：整屏快速提亮一下就切走，不做扩散光晕
+            dg.fillStyle = 'rgba(150,242,255,' + (dive.flash * 0.5) + ')';
+            dg.fillRect(0, 0, DW, DH);
+            dg.restore();
+        }
+    }
+    function diveLoop(now) {
+        if (!dive.active) return;
+        var dt = Math.min(0.05, (now - dive.last) / 1000 || 0);
+        dive.last = now;
+        diveUpdate(dt);
+        if (dive.flash > 0) dive.flash = Math.min(2.4, dive.flash + dt * 3.4);
+        diveRender();
+        requestAnimationFrame(diveLoop);
+    }
+    window.addEventListener('resize', function () { if (dive.active) diveResize(); });
+
+    // ===== 卡诺图动态教学（5 步，可跳动画 / 跳教学）=====
+    var tutEl = document.getElementById('tut');
+    var tutCv = document.getElementById('tutCv');
+    var tc = tutCv.getContext('2d');
+    var tutCapEl = document.getElementById('tutCap');
+    var tutStepEl = document.getElementById('tutStep');
+    var tutTitleEl = document.getElementById('tutTitle');
+    var tutTextEl = document.getElementById('tutText');
+    var tutDotsEl = document.getElementById('tutDots');
+    var tutAnimBtn = document.getElementById('tutAnim');
+    var tutPrevBtn = document.getElementById('tutPrev');
+    var tutNextBtn = document.getElementById('tutNext');
+    var tutSkipAllEl = document.getElementById('tutSkipAll');
+
+    // 教学画布用「逻辑像素」作画：192×128，CSS 再整数倍放大 2 到 384×256。
+    // 只要画布上每一笔都是整数坐标的方块，放大后就是干净的像素格子。
+    var TW = 192, TH = 128, TGX = 56, TGY = 34, TGC = 20;
+
+    // 画布内只画数字和字母 —— 中文一律走 HTML（见 LESSONS[*].caps），
+    // 这样画布里没有任何 fillText，也就没有任何抗锯齿。
+    var T_FISH = '#f5b041', T_FISH_D = '#a86a12';
+    var T_ZERO = '#4a6070', T_ZERO_D = '#26313a';
+    var T_URCHIN = '#a78bfa', T_URCHIN_D = '#5b3fa8';
+    var T_ACC = '#5eead4', T_CELL = '#081a26';
+    var T_EDGE_L = '#17384e', T_EDGE_D = '#04101a', T_DIM = '#8aa6bb';
+
+    // 3×5 点阵字模：整个教学画布只用到这几个字符
+    var TFONT = {
+        '0': ['111','101','101','101','111'],
+        '1': ['010','110','010','010','111'],
+        '4': ['101','101','111','001','001'],
+        '8': ['111','101','111','101','111'],
+        'A': ['111','101','111','101','101'],
+        'B': ['111','101','110','101','111'],
+        'C': ['111','100','100','100','111'],
+        'F': ['111','100','111','100','100'],
+        'X': ['101','101','010','101','101'],
+        '=': ['000','111','000','111','000'],
+        '·': ['000','000','010','000','000']
+    };
+
+    // ===== 课程内容 =====
+    // 每一课：pages 是「标题 + 正文」（走 HTML），caps 是画布下方那句随动画同步的说明，
+    // grid 是画布上的示例图：'1' 鱼 / '0' 礁石 / 'X' 海胆（无关项）。
+    var LESSONS = {
+        // 第一课 —— 卡诺图入门，首次抵达卡诺图界面时自动播放
+        karnaugh: {
+            grid: ['1','1','0','0', '1','1','0','0', '0','0','0','0', '0','0','0','0'],
+            pages: [
+                { title: '卡诺图：布尔化简的地图',
+                  text: '把 A、B、C、D 四个变量的 <b>16 种取值组合</b> 排成一张 4×4 的表，每一格就是一种组合。<br>它是布尔化简的「地图」——<b>位置相邻</b>的格子，逻辑上也相邻。' },
+                { title: '为什么按格雷码排？',
+                  text: '行列都按 <b>00 → 01 → 11 → 10</b> 排列，不是普通的二进制顺序。<br>这样排的好处是：<b>相邻两格永远只差 1 位</b>，而「只差 1 位」正是两个乘积项能合并化简的前提。' },
+                { title: '对边相邻：卷成甜甜圈',
+                  text: '左右对边、上下对边也互为相邻 —— 这张表其实是卷在<b>甜甜圈</b>上的。<br>所以<b>四个角其实是同一个位置</b>：最左列贴着最右列，最上排贴着最下排。' },
+                { title: '成组：必须是 2 的幂',
+                  text: '把相邻的 1 圈成一组，组的格数必须是 <b>2 的幂</b>：2、4、8、16。<br>组越大，能消掉的变量越多：<b>2 格消 1 个，4 格消 2 个，8 格消 3 个</b>。' },
+                { title: '目标：最少、最大的组',
+                  text: '用<b>最少</b>的组、每组<b>尽量大</b>，把所有 1 都覆盖住，化简就完成了。<br>游戏里「撒网」就是「圈组」：拖拽框住相邻的鱼，网越大化简越彻底。<br>比如左上角 2×2 的鱼合成一张网 → <b>F = <span class="ov">A</span>·<span class="ov">C</span></b>（消掉了 B 和 D）。' }
+            ],
+            // 不参与动画的部分照抄，需要跟动画同步的按 p 取
+            caps: [
+                function () { return '每一格 = A B C D 的一种取值组合'; },
+                function () { return '相邻两格，格雷码只差 1 位'; },
+                function () {
+                    var p = tut.p;
+                    return p < 0.3 ? '左右对边相邻' : p < 0.6 ? '上下对边也相邻' : '四个角其实是同一处';
+                },
+                function () {
+                    var p = tut.p, n = p < 0.32 ? 1 : p < 0.64 ? 2 : 4;
+                    return n + ' 格成组 · ' + (n === 1 ? '原样保留' : '消去 ' + (n === 2 ? 1 : 2) + ' 个变量');
+                },
+                function () { return '左上 2×2 合成一张网 · F = A̅·C̅'; }
+            ]
+        },
+
+        // 第二课 —— 无关项，进入第 3 关（海胆关）时自动播放。
+        // 示例图照抄第 3 关的盘面，玩家看完抬头就能对上号。
+        urchin: {
+            grid: ['1','1','1','1', '1','1','X','X', '0','0','0','0', '0','0','0','0'],
+            pages: [
+                { title: '海胆 = 无关项',
+                  text: '<b>海胆</b>代表卡诺图里的<b>无关项</b>（don\'t-care）：这一组取值在题目里<b>根本不会出现</b>。<br>既然不会出现，它输出 0 还是 1 就<b>都无所谓</b> —— 这就是「无关」。<br>无关项在图上写作 <b>X</b>，这一关的右下角就趴着两只。' },
+                { title: '当 0 也行，当 1 也行',
+                  text: '既然不在乎，那就<b>怎么方便怎么来</b>：<br>当成 <b>0</b> —— 把海胆当礁石，网绕开它，合法。<br>当成 <b>1</b> —— 把海胆当鱼，网圈住它，<b>同样合法</b>。<br>注意这和礁石的区别：礁石是<b>板上钉钉的 0</b>，网碰到它就是废网。' },
+                { title: '只圈第一排：1×4',
+                  text: '第一排四条鱼本身就相邻，一张 <b>1×4</b> 的网就能收网，得 <b>F = <span class="ov">A</span>·<span class="ov">B</span></b>，消掉 2 个变量。<br>两只海胆被晾在一边 —— 这不算错，但不是最省的写法。' },
+                { title: '把海胆也圈进来：2×4',
+                  text: '把两只海胆<b>当成 1</b>，网就从 1×4 长成 <b>2×4</b>。<br>多圈进来的 4 格里有 2 格是海胆，<b>代价为零</b>；换来的是一整排 4 格把变量 B 也消掉了 —— <b>F = <span class="ov">A</span></b>。<br>同一张网，多圈 4 格，少写一个变量。这就是无关项的价值。' }
+            ],
+            caps: [
+                function () { return '海胆 = X = 无关项：取值我们不在乎'; },
+                function () { return tut.p < 0.5 ? '当成 0：绕开它，不违规' : '当成 1：圈进网里，也不违规'; },
+                function () { return '1×4 的网 · F = A̅·B̅'; },
+                function () { return '2×4 的网 · F = A̅'; }
+            ]
+        }
+    };
+
+    // 第 3 关是海胆关：进入时自动播第二课，通关时若没用上海胆再提醒一句
+    var URCHIN_LEVEL = 2;
+
+    var tut = { lesson: 'karnaugh', step: 0, p: 0, t: 0, last: 0, active: false, seen: {} };
+
+    function tclamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+    function tcell(r, c) { return { x: TGX + c * TGC, y: TGY + r * TGC }; }
+
+    // 点阵字符：一格一个 fillRect，放大后就是硬边像素
+    function tGlyph(ch, x, y, col, sc) {
+        sc = sc || 1;
+        var g = TFONT[ch];
+        if (!g) return;
+        tc.fillStyle = col;
+        for (var r = 0; r < 5; r++) for (var c = 0; c < 3; c++) {
+            if (g[r].charAt(c) === '1') tc.fillRect(x + c * sc, y + r * sc, sc, sc);
+        }
+    }
+    function tDigits(s, x, y, col, sc) {
+        sc = sc || 1;
+        for (var i = 0; i < s.length; i++) tGlyph(s.charAt(i), x + i * 4 * sc, y, col, sc);
+    }
+
+    // 一只海胆：球身 + 八根刺 + 一道暗底，跟主画布上的精灵同一套画法
+    function tUrchin(q) {
+        tc.fillStyle = T_URCHIN;
+        tc.fillRect(q.x + 6, q.y + 6, 8, 8);          // 球身
+        tc.fillRect(q.x + 9, q.y + 3, 2, 3);          // 上刺
+        tc.fillRect(q.x + 9, q.y + 14, 2, 3);         // 下刺
+        tc.fillRect(q.x + 3, q.y + 9, 3, 2);          // 左刺
+        tc.fillRect(q.x + 14, q.y + 9, 3, 2);         // 右刺
+        tc.fillRect(q.x + 4, q.y + 5, 2, 2);          // 四根斜刺
+        tc.fillRect(q.x + 14, q.y + 5, 2, 2);
+        tc.fillRect(q.x + 4, q.y + 13, 2, 2);
+        tc.fillRect(q.x + 14, q.y + 13, 2, 2);
+        tc.fillStyle = T_URCHIN_D;
+        tc.fillRect(q.x + 6, q.y + 13, 8, 1);         // 球身上的暗底
+    }
+
+    // 16 格。af 给每格的显隐强度 —— 像素风不做半透明渐显，过阈值直接出现。
+    // vals 可以覆盖示例图（用来演示「把海胆当成 0」这种切换），不传就用当前课的图。
+    function tGrid(af, vals) {
+        var G = vals || LESSONS[tut.lesson].grid;
+        for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) {
+            var a = af ? af(r, c) : 1;
+            if (a < 0.5) continue;
+            var q = tcell(r, c);
+            tc.fillStyle = T_CELL; tc.fillRect(q.x + 1, q.y + 1, TGC - 2, TGC - 2);
+            // 1px 硬边：上左提亮、下右压暗，就是像素 UI 的立体感
+            tc.fillStyle = T_EDGE_L;
+            tc.fillRect(q.x + 1, q.y + 1, TGC - 2, 1);
+            tc.fillRect(q.x + 1, q.y + 1, 1, TGC - 2);
+            tc.fillStyle = T_EDGE_D;
+            tc.fillRect(q.x + 1, q.y + TGC - 2, TGC - 2, 1);
+            tc.fillRect(q.x + TGC - 2, q.y + 1, 1, TGC - 2);
+
+            var v = G[r * 4 + c];
+            if (v === '1') {                             // 鱼
+                tc.fillStyle = T_FISH;
+                tc.fillRect(q.x + 6, q.y + 5, 9, 6);
+                tc.fillRect(q.x + 3, q.y + 7, 3, 2);
+                tc.fillStyle = T_FISH_D;
+                tc.fillRect(q.x + 6, q.y + 10, 9, 1);
+            } else if (v === 'X') {                      // 海胆（无关项）
+                tUrchin(q);
+            } else {                                     // 礁石（值 0）
+                tc.fillStyle = T_ZERO;
+                tc.fillRect(q.x + 7, q.y + 6, 7, 6);
+                tc.fillStyle = T_ZERO_D;
+                tc.fillRect(q.x + 7, q.y + 11, 7, 1);
+            }
+        }
+    }
+    function tHeaders(a, hot) {
+        if (a < 0.5) return;
+        var col = hot ? T_ACC : T_DIM;
+        for (var i = 0; i < 4; i++) {
+            tDigits(GRAY[i], TGX + i * TGC + 6, TGY - 9, col);
+            tDigits(GRAY[i], TGX - 12, TGY + i * TGC + 7, col);
+        }
+    }
+    // 每格各画一圈 2px 实心方框（用于第 3 步的四个角，它们并不连成一片）
+    function tBox(cells, col) {
+        for (var i = 0; i < cells.length; i++) {
+            var q = tcell(cells[i][0], cells[i][1]);
+            tEdge(q.x + 2, q.y + 2, TGC - 4, TGC - 4, col);
+        }
+    }
+    // 一条 2px 的实心方框线
+    function tEdge(x, y, w, h, col) {
+        tc.fillStyle = col;
+        tc.fillRect(x, y, w, 2); tc.fillRect(x, y + h - 2, w, 2);
+        tc.fillRect(x, y, 2, h); tc.fillRect(x + w - 2, y, 2, h);
+    }
+    // 把若干格并成「一张网」：整片外框，虚线时用方块段，相位可动（行军蚁）
+    function tFrame(cells, col, dashPhase) {
+        var minr = 9, maxr = -1, minc = 9, maxc = -1;
+        for (var i = 0; i < cells.length; i++) {
+            if (cells[i][0] < minr) minr = cells[i][0];
+            if (cells[i][0] > maxr) maxr = cells[i][0];
+            if (cells[i][1] < minc) minc = cells[i][1];
+            if (cells[i][1] > maxc) maxc = cells[i][1];
+        }
+        var qa = tcell(minr, minc);
+        var x = qa.x + 2, y = qa.y + 2;
+        var w = (maxc - minc + 1) * TGC - 4, h = (maxr - minr + 1) * TGC - 4;
+        if (dashPhase == null) { tEdge(x, y, w, h, col); return; }
+        tc.fillStyle = col;
+        var seg = 3, gap = 3, step = seg + gap, off = (dashPhase % step);
+        for (var a = -off; a < w; a += step) {
+            var ww = Math.min(seg, w - a) - Math.max(0, -a);
+            if (ww > 0) { tc.fillRect(x + Math.max(0, a), y, ww, 2); tc.fillRect(x + Math.max(0, a), y + h - 2, ww, 2); }
+        }
+        for (var b = -off; b < h; b += step) {
+            var hh = Math.min(seg, h - b) - Math.max(0, -b);
+            if (hh > 0) { tc.fillRect(x, y + Math.max(0, b), 2, hh); tc.fillRect(x + w - 2, y + Math.max(0, b), 2, hh); }
+        }
+    }
+    function tTint(cells, col, a) {
+        if (a < 0.5) return;
+        tc.fillStyle = col;
+        for (var i = 0; i < cells.length; i++) {
+            var q = tcell(cells[i][0], cells[i][1]);
+            tc.fillRect(q.x + 2, q.y + 2, TGC - 4, TGC - 4);
+        }
+    }
+
+    // 第 3 关的两种解法在示例图上的坐标（示例图跟盘面一致，所以直接写死）
+    var U_URCHINS = [[1, 2], [1, 3]];
+    var U_ROW0 = [[0, 0], [0, 1], [0, 2], [0, 3]];
+    var U_BLOCK = [[0,0],[0,1],[0,2],[0,3],[1,0],[1,1],[1,2],[1,3]];
+
+    // 第二课：无关项。四步 —— 认识 X / 当 0 当 1 都行 / 1×4 / 2×4
+    function urchinRender(p, t, s) {
+        if (s === 0) {
+            // 认识海胆：网格浮现，两只海胆被框住并闪烁
+            tGrid(function (r, c) { return tclamp((p - (r * 4 + c) * (0.55 / 16)) / 0.07); });
+            tHeaders(tclamp(p / 0.3));
+            // 像素风不做淡入淡出式的呼吸，直接两帧交替
+            if (p > 0.55 && Math.floor(t * 2) % 2 === 0) tBox(U_URCHINS, T_URCHIN);
+            tGlyph('X', 158, 40, T_URCHIN, 6);
+
+        } else if (s === 1) {
+            // 同一张图，先当成 0 再当成 1 —— 变的只有海胆那两格
+            var asZero = p < 0.5;
+            var G = LESSONS.urchin.grid.slice();
+            if (asZero) { G[6] = '0'; G[7] = '0'; }
+            tGrid(null, G); tHeaders(0.5);
+            if (!asZero) tBox(U_URCHINS, T_URCHIN);
+            tGlyph(asZero ? '0' : '1', 158, 40, asZero ? T_ZERO : T_FISH, 6);
+
+        } else if (s === 2) {
+            // 只圈第一排：1×4 的网
+            tGrid(); tHeaders(0.5);
+            tFrame(U_ROW0, 'rgba(34,211,238,.55)');
+            tFrame(U_ROW0, T_ACC, Math.floor(t * 8) % 6);
+            tGlyph('4', 158, 30, T_ACC, 6);
+            tGlyph('F', 142, 66, T_ACC, 4); tGlyph('=', 158, 66, T_ACC, 4);
+            tGlyph('A', 142, 92, T_ACC, 4); tGlyph('·', 158, 92, T_ACC, 4); tGlyph('B', 174, 92, T_ACC, 4);
+            tc.fillStyle = T_ACC;
+            tc.fillRect(143, 88, 10, 2);                       // A、B 上方的取反横线
+            tc.fillRect(175, 88, 10, 2);
+
+        } else {
+            // 连海胆一起圈：2×4 的网，少写一个变量
+            tGrid(); tHeaders(0.5);
+            tFrame(U_BLOCK, 'rgba(34,211,238,.55)');
+            tFrame(U_BLOCK, T_ACC, Math.floor(t * 8) % 6);
+            tGlyph('8', 158, 30, T_ACC, 6);
+            tGlyph('F', 142, 66, T_ACC, 4); tGlyph('=', 158, 66, T_ACC, 4);
+            tGlyph('A', 142, 92, T_ACC, 4);
+            tc.fillStyle = T_ACC;
+            tc.fillRect(143, 88, 10, 2);
+        }
+    }
+
+    function tutRender() {
+        var p = tut.p, t = tut.t, s = tut.step;
+        tc.clearRect(0, 0, TW, TH);
+
+        if (tut.lesson === 'urchin') urchinRender(p, t, s);
+        else karnaughRender(p, t, s);
+
+        setText(tutCapEl, LESSONS[tut.lesson].caps[s]());
+    }
+
+    // 第一课：卡诺图入门
+    function karnaughRender(p, t, s) {
+        if (s === 0) {
+            // 16 格逐个浮现，并标出自己代表的那组取值
+            tGrid(function (r, c) { return tclamp((p - (r * 4 + c) * (0.55 / 16)) / 0.07); });
+            for (var r0 = 0; r0 < 4; r0++) for (var c0 = 0; c0 < 4; c0++) {
+                var a0 = tclamp((p - (r0 * 4 + c0) * (0.55 / 16) - 0.1) / 0.08);
+                if (a0 < 0.5) continue;
+                var q0 = tcell(r0, c0);
+                tDigits(cellBinary(r0, c0), q0.x + 3, q0.y + 13, T_DIM);
+            }
+            tHeaders(tclamp(p / 0.3));
+
+        } else if (s === 1) {
+            // 格雷码：相邻标头只差一位
+            tGrid(); tHeaders(tclamp(p / 0.35) > 0.5 ? 1 : 0, true);
+            if (tclamp((p - 0.35) / 0.45) >= 0.5) {
+                tc.fillStyle = T_ACC;
+                for (var i = 0; i < 3; i++) {
+                    var x1 = TGX + i * TGC + TGC / 2 + 5, x2 = TGX + (i + 1) * TGC + TGC / 2 - 5;
+                    for (var xx = x1; xx < x2 - 3; xx += 4) {          // 虚线杆
+                        tc.fillRect(xx, 15, Math.min(2, x2 - 3 - xx), 1);
+                    }
+                    tc.fillRect(x2 - 4, 14, 2, 1);                      // ▶ 箭头
+                    tc.fillRect(x2 - 4, 15, 3, 1);
+                    tc.fillRect(x2 - 4, 16, 2, 1);
+                }
+            }
+
+        } else if (s === 2) {
+            // 环面：两列贴合 → 两排贴合 → 四角同源
+            tGrid(); tHeaders(0.5);
+            var cols = [], rows = [], k;
+            for (k = 0; k < 4; k++) { cols.push([k, 0], [k, 3]); rows.push([0, k], [3, k]); }
+            tTint(cols, 'rgba(34,211,238,.22)', tclamp(p / 0.3));
+            tTint(rows, 'rgba(167,139,250,.22)', tclamp((p - 0.3) / 0.3));
+            if (tclamp((p - 0.6) / 0.4) >= 0.5) {
+                tBox([[0, 0], [0, 3], [3, 3], [3, 0]], T_FISH);
+            }
+
+        } else if (s === 3) {
+            // 成组：1 格 → 2 格 → 4 格，组越大消得越多
+            tGrid(); tHeaders(0.5);
+            var cells, n;
+            if (p < 0.32) { cells = [[0, 0]]; n = 1; }
+            else if (p < 0.64) { cells = [[0, 0], [0, 1]]; n = 2; }
+            else { cells = [[0, 0], [0, 1], [1, 0], [1, 1]]; n = 4; }
+            tFrame(cells, '#22d3ee');
+            // 右侧留白处放大字：字模本身放大 8 倍，每一笔仍是整数方块
+            tGlyph(String(n), 152, 44, '#7fe8ff', 8);
+
+        } else {
+            // 收网：把所有 1 圈进最少的几组里
+            tGrid(); tHeaders(0.5);
+            var m4 = [[0, 0], [0, 1], [1, 0], [1, 1]];
+            tFrame(m4, 'rgba(34,211,238,.55)');
+            // 呼吸改成「行军蚁」：虚线相位每 1/8 秒跳一格，不做透明度渐变
+            tFrame(m4, T_ACC, Math.floor(t * 8) % 6);
+            tGlyph('F', 146, 40, T_ACC, 5);
+            tGlyph('=', 166, 40, T_ACC, 5);
+            tc.fillStyle = T_ACC;                       // A 和 C 上方的取反横线
+            tc.fillRect(147, 70, 13, 2);
+            tc.fillRect(167, 70, 13, 2);
+            tGlyph('A', 146, 74, T_ACC, 5);
+            tGlyph('C', 166, 74, T_ACC, 5);
+        }
+    }
+
+    function tutSetStep(i) {
+        var pages = LESSONS[tut.lesson].pages;
+        tut.step = Math.max(0, Math.min(pages.length - 1, i));
+        tut.p = REDUCED ? 1 : 0;
+        var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+        tutStepEl.textContent = pad(tut.step + 1) + ' / ' + pad(pages.length);
+        tutTitleEl.textContent = pages[tut.step].title;
+        tutTextEl.innerHTML = pages[tut.step].text;
+        tutPrevBtn.disabled = tut.step === 0;
+        tutNextBtn.textContent = tut.step === pages.length - 1 ? '开始捕鱼' : '下一步';
+        tutSkipAllEl.textContent = tut.lesson === 'urchin' ? '知道了' : '跳过教学';
+        var dots = '';
+        for (var d = 0; d < pages.length; d++) dots += '<i class="' + (d === tut.step ? 'on' : '') + '"></i>';
+        tutDotsEl.innerHTML = dots;
+        tutAnimBtn.disabled = tut.p >= 1;
+    }
+    function tutOpen(id) {
+        tut.lesson = id || 'karnaugh';
+        tutSetStep(0);
+        tut.active = true; tut.t = 0; tut.last = performance.now();
+        tutEl.classList.add('show');
+        requestAnimationFrame(tutLoop);
+    }
+    function tutClose() {
+        if (!tut.active) return;
+        tut.active = false; tut.seen[tut.lesson] = true;
+        tutEl.classList.remove('show');
+        var st = document.querySelector('.stage');
+        st.classList.remove('reveal'); void st.offsetWidth; st.classList.add('reveal');
+        sndComplete();
+    }
+    function tutLoop(now) {
+        if (!tut.active) return;
+        var dt = Math.min(0.05, (now - tut.last) / 1000 || 0);
+        tut.last = now; tut.t += dt;
+        if (!REDUCED && tut.p < 1) {
+            tut.p = Math.min(1, tut.p + dt / 1.15);   // 每步约 1.15 秒演完
+            if (tut.p >= 1) tutAnimBtn.disabled = true;
+        }
+        tutRender();
+        requestAnimationFrame(tutLoop);
+    }
+    tutNextBtn.addEventListener('click', function () {
+        if (tut.step === LESSONS[tut.lesson].pages.length - 1) tutClose();
+        else { tutSetStep(tut.step + 1); sndTick(); }
+    });
+    tutPrevBtn.addEventListener('click', function () { tutSetStep(tut.step - 1); sndTick(); });
+    tutAnimBtn.addEventListener('click', function () { tut.p = 1; tutAnimBtn.disabled = true; sndTick(); });
+    tutSkipAllEl.addEventListener('click', tutClose);
+    tutEl.addEventListener('click', function (e) { if (e.target === tutEl) tutClose(); });
+    function replayLesson(id) {
+        document.getElementById('help').classList.remove('show');
+        tutOpen(id);
+    }
+    document.getElementById('tutReplay').addEventListener('click', function () { replayLesson('karnaugh'); });
+    document.getElementById('urchinReplay').addEventListener('click', function () { replayLesson('urchin'); });
+
+    // 按钮通用轻响（也顺带在首次点击时初始化音频）
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b || b === soundBtn || b.closest('.tut') || b.closest('.dive')) return;
+        initAudio();
+        if (soundOn && AC) sndTick();
+    });
+
+    // ===== 启动 =====
+    refresh();
+    setInterval(updateBubbles, 40);
+    requestAnimationFrame(loop);
+    // 开场先潜入，再展开关卡；系统开了“减少动态效果”就直接跳过过场
+    if (REDUCED) setTimeout(function () { diveClose(true); }, 380);
+    else setTimeout(diveOpen, 380);
+})();
+</script>
+</body>
+</html>

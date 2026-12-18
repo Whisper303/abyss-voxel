@@ -1,0 +1,18 @@
+﻿[
+    {
+        "file":  "voxel-geometry-culled-faces.html",
+        "sha256":  "5ff9a83c31b2a470791d006e15506ead67ea8b9b2a54ba64cfab7b9a771fa724"
+    },
+    {
+        "file":  "three.min.js",
+        "sha256":  "170c6789f43217c96b3170f4b42fafe135de7f7cd48497a4218f9757ee1d49fa"
+    },
+    {
+        "file":  "THREE-LICENSE.txt",
+        "sha256":  "852e0e8699169bf9f6fdc6bda3e682d078dcbc738b5d33e74df594721bff271d"
+    },
+    {
+        "file":  "LICENSE-voxel.txt",
+        "sha256":  "db396bc9c3e66123e0f8d427b9a37bcc1918caf93734b2b44217091303242a17"
+    }
+]

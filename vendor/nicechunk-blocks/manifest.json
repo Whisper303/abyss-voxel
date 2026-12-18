@@ -1,0 +1,34 @@
+{
+  "game": {
+    "repository": "https://github.com/nicechunk/game",
+    "commit": "975fc36bfb4ef29f840423d412201629b72c9bd2"
+  },
+  "chunk": {
+    "repository": "https://github.com/nicechunk/chunk.js",
+    "commit": "cf2700240a741aa74eceb866722c6238a902afde",
+    "license": "MIT (LICENSE at this pinned commit)"
+  },
+  "seed": "nicechunk-mainnet-001",
+  "tileSize": 32,
+  "materials": [
+    "stone",
+    "deepStone",
+    "sand",
+    "gravel",
+    "sandstoneBlock"
+  ],
+  "modifications": "Build-time neutral luminance conversion; runtime keeps the ABYSS palette. Original generated color PNGs and upstream sources retained.",
+  "sha256": {
+    "renderer/texture-array-manager.js": "ae23dbf9e67d1f09e4009f8e5b8c8c17937e56ecac217d7c2fd9a653d5ebe9db",
+    "world/block-registry.js": "a15b3fe552dc792d48082efc916114deda7e60f10b410ba8f8edf6e2189bbc78",
+    "world/material-registry.js": "b523ece65b14e825c92a65b04c7611cd1e1d180de95d809a91bc85f7c6ba5f84",
+    "core/hash.js": "dcafb92ff6655c4ff5351c802bfb1771e5db7e0bc4ef02d3f4c2a0ec7856ccbf",
+    "core/constants.js": "4ae0dd87ae768b638b86e8854ddc14761a77cda944123c1dc5d9300f08d909f2",
+    "LICENSE": "d5fa44e60c30bc8688fb3d1b27fcb73201ca662eab3e75df535614fd5c29ae35",
+    "textures/stone.png": "ab9de13d39744efa17e15c540002651d048fa42b2cd62d5b57dcbd931be4385f",
+    "textures/deepStone.png": "8dfc57cb89ea607119d5c7bf68e80768a0ebd31481d013a0e86f0307686d79b2",
+    "textures/sand.png": "cd9fee2419e4ab0b4b4bd2b0d26ee16c140ab3056664fa4ad3bd22fee168586b",
+    "textures/gravel.png": "93967120c7648689b769a7e88e4d5525f113f9a5e8b4e2f33a81e3db077da603",
+    "textures/sandstoneBlock.png": "36c9850ac20de31155eecbd4f650a4a163d64732271d8b369d0896128f218a93"
+  }
+}

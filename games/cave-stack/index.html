@@ -1,0 +1,865 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>珍珠井 · 线性结构 I</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23071019'/%3E%3Ccircle cx='16' cy='13' r='7' fill='%23f6f1e3'/%3E%3Crect x='13' y='22' width='6' height='2' fill='%23e7ae6d'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --deep:#050a10;--cave:#0a1723;--panel:#081620;--line:#244052;--line2:#315a6d;
+    --text:#e8e4d8;--muted:#93a9b1;--faint:#5f7681;--gold:#e7ae6d;--gold2:#ffd98a;
+    --cyan:#67e1dc;--pearl:#f6f1e3;--ok:#9fd8b9;--bad:#e0a0a0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:var(--deep);color:var(--text);font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;overflow-x:hidden}
+  #app{position:relative;min-height:100vh}
+  .bg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% center;filter:brightness(1.85) saturate(1.1) contrast(1.02);z-index:0}
+  .shade{position:fixed;inset:0;z-index:1;background:
+    linear-gradient(90deg,#04090f66 0%,#04090f4d 40%,#04090f33 64%,#04090fdd 100%),
+    radial-gradient(70% 60% at 30% 55%,#67e1dc10,transparent 70%)}
+  .topbar{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 22px;border-bottom:1px solid #1b3444;background:#040b11d9;backdrop-filter:blur(6px)}
+  .brand{font:500 17px/1.4 "Songti SC","Noto Serif SC",serif;letter-spacing:3px;color:#f3ecdc}
+  .brand span{display:block;font:10px Consolas,monospace;color:var(--faint);letter-spacing:2px;margin-top:3px}
+  .levels{display:flex;gap:7px;flex-wrap:wrap}
+  .level-chip{padding:7px 11px;border:1px solid #2c4a5f;background:#081722;color:#9fb9c2;font-size:12px;letter-spacing:.5px;cursor:pointer}
+  .level-chip.is-current{border-color:var(--gold);color:var(--gold2);background:#1a1408}
+  .level-chip.is-locked{opacity:.55;cursor:default}
+  .hud{display:flex;gap:8px;align-items:center}
+  .chip{display:flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid #2c4a5f;background:#04121bd9;font-size:12px;color:#a9c6cf;letter-spacing:.5px}
+  .chip b{color:var(--gold2);font-weight:500}
+  .hud-btn{padding:7px 12px;border:1px solid #3f6270;background:#0a2230;color:#c7dbe1;font-size:12px;letter-spacing:.5px;cursor:pointer}
+  .hud-btn:hover{border-color:#6ecbd6;color:#fff}
+  .stage{position:relative;z-index:2;display:grid;grid-template-columns:0.88fr 1.12fr;gap:16px;padding:16px 22px 22px;height:calc(100vh - 64px);min-height:620px}
+  .cave-view{position:relative;border:1px solid #244052;background:linear-gradient(90deg,#02070c66,#02070c1a 55%,#02070c66);overflow:hidden;min-height:420px}
+  .cave-view::before{content:"";position:absolute;inset:0;background:radial-gradient(42% 42% at 50% 50%,#67e1dc14,transparent 72%);pointer-events:none;z-index:1}
+  .cave-view::after{content:'';position:absolute;inset:0;background:radial-gradient(70% 60% at 50% 48%,transparent 40%,#02070ccc 100%);pointer-events:none}
+  .cave-caption{position:absolute;left:14px;bottom:12px;z-index:3;font:10px Consolas,monospace;color:#7f97a0;letter-spacing:.6px;line-height:1.7}
+  .well{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);width:236px;height:430px;z-index:2}
+  .well .rail{position:absolute;left:18px;right:18px;top:0;height:12px;background:#2b4453;border-top:2px solid #3f6270}
+  .well .rail::before,.well .rail::after{content:'';position:absolute;top:12px;width:7px;height:18px;background:#223845}
+  .well .rail::before{left:0}.well .rail::after{right:0}
+  .well .rope{position:absolute;left:116px;top:12px;width:4px;height:296px;background:#7c5f3a;box-shadow:0 0 0 1px #0006}
+  .well .pearls{position:absolute;left:0;right:0;top:34px;display:flex;flex-direction:column;align-items:center;gap:7px;z-index:2}
+  .pearl{position:relative;width:46px;height:46px;border-radius:50%;border:1px solid #b9ae9a;background:radial-gradient(circle at 32% 28%,#fffdf4 0 16%,#f6f1e3 42%,#bdb39d 100%);box-shadow:inset -5px -6px 0 #b5ab9540,0 3px 8px #0007;display:grid;place-items:center;font:13px Consolas,monospace;color:#6d635099;transition:transform .28s ease,opacity .28s ease,filter .28s;will-change:transform}
+  .pearl::after{content:attr(data-n);opacity:.55}
+  .pearl.is-taken{transform:translateY(-90px) scale(.55);opacity:0}
+  .well .base{position:absolute;left:30px;right:30px;bottom:44px;height:16px;background:#263f4c;border-top:3px solid #3c5c6a}
+  .well .key{position:absolute;left:50%;bottom:8px;width:70px;height:28px;transform:translateX(-50%);opacity:.16;filter:grayscale(1);transition:opacity .4s,filter .4s;z-index:3}
+  .well .key.is-free{opacity:1;filter:drop-shadow(0 0 12px #ffd98a99)}
+  .well .key svg{width:100%;height:100%;display:block}
+  .chest-status{position:absolute;right:14px;top:14px;z-index:3;display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #2c4a5f;background:#04121bd9;font-size:10.5px;color:#9fb9c2;letter-spacing:.5px}
+  .chest-status .lock{width:18px;height:18px;border:2px solid #5a6a74;border-radius:2px;position:relative}
+  .chest-status .lock::before{content:'';position:absolute;left:2px;top:-7px;width:10px;height:9px;border:2px solid #5a6a74;border-bottom:0;border-radius:6px 6px 0 0}
+  .chest-status.is-open{border-color:#8a6d3e;color:var(--gold2)}
+  .chest-status.is-open .lock{border-color:var(--gold2);box-shadow:0 0 12px #ffd98a66}
+  .code-panel{display:flex;flex-direction:column;min-height:0;border:1px solid #244052;background:#06121bd9;backdrop-filter:blur(6px);padding:14px;gap:9px;overflow:auto}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:9px;border-bottom:1px solid #1b3444}
+  .panel-head b{font:13px Consolas,monospace;color:#cfe6f2;letter-spacing:.5px}
+  .panel-head span{font-size:12px;color:var(--gold);letter-spacing:1px;margin-left:auto;margin-right:10px}
+  .panel-head .mini-btn{padding:5px 10px;border:1px solid #8a6d3e;background:#1a1408;color:var(--gold2);font-size:11.5px;letter-spacing:.5px;cursor:pointer}
+  .task{font-size:14px;line-height:1.85;color:#d2e2e7;background:#071e2dc9;border-left:3px solid var(--cyan);padding:10px 12px}
+  .task b{color:var(--cyan);font-weight:600;margin-right:5px}
+  .step-card{border:1px solid #2c4a5f;background:#081c29;padding:12px 14px;font-size:13.5px;line-height:1.9;color:#c9dbe1}
+  .step-card h3{margin:0 0 6px;font:600 15px/1.5 "Microsoft YaHei",sans-serif;color:var(--gold2);letter-spacing:.5px}
+  .step-card h3 em{font-style:normal;font:10px Consolas,monospace;color:var(--faint);letter-spacing:1.5px;margin-left:8px}
+  .step-card code{font:13px Consolas,monospace;color:#ffe6ad;background:#04121b;padding:1px 5px}
+  .step-card pre{margin:8px 0 0;padding:10px 12px;background:#030b12;border:1px solid #16293a;color:#c4dce5;font:12.5px/1.75 Consolas,monospace;white-space:pre;overflow:auto}
+  .editor{position:relative;display:grid;grid-template-columns:38px 1fr;border:1px solid #1b3444;background:#030b12;height:250px;min-height:200px}
+  .gutter{position:relative;overflow:hidden;border-right:1px solid #16293a;background:#07141f;color:#4f6b78}
+  .gutter pre{margin:0;padding:11px 7px;font:13px/22px Consolas,monospace;text-align:right}
+  .editor-area{position:relative;overflow:hidden}
+  .highlight,.code{position:absolute;inset:0;margin:0;padding:11px 13px;font:13px/22px Consolas,"Courier New",monospace;white-space:pre;tab-size:2;letter-spacing:0}
+  .highlight{color:#cfe6f2;pointer-events:none;overflow:hidden}
+  .code{background:transparent;color:transparent;caret-color:var(--gold2);border:0;outline:none;resize:none;overflow:auto;z-index:2}
+  .code::selection{background:#ffd98a44}
+  .tok-k{color:#e7ae6d}.tok-t{color:#8fd8d2}.tok-f{color:#9fc6ff}.tok-n{color:#d8b4fe}.tok-c{color:#56707c;font-style:italic}
+  .line-explain{font-size:12.5px;line-height:1.7;color:#b6cdd4;background:#04121b;border:1px solid #16293a;border-left:3px solid var(--gold);padding:8px 10px;min-height:36px}
+  .line-explain b{color:var(--gold2);font-weight:600;margin-right:8px;font-family:Consolas,monospace}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .toolbar button{padding:9px 14px;border:1px solid #3f6270;background:#0a2230;color:#c7dbe1;font-size:12.5px;letter-spacing:.5px;cursor:pointer}
+  .toolbar button:hover:not(:disabled){border-color:#6ecbd6;color:#fff}
+  .toolbar button:disabled{opacity:.4;cursor:default}
+  #run{background:var(--gold);border-color:var(--gold);color:#1b1307;font-weight:700}
+  .next{display:none;padding:9px 14px;border:1px solid var(--gold);background:var(--gold);color:#1b1307;font-weight:700;font-size:12.5px;letter-spacing:1px;cursor:pointer}
+  .next.is-visible{display:block}
+  .hint{display:none}
+  details{border-top:1px solid #16293a;padding-top:9px}
+  summary{cursor:pointer;font-size:12.5px;color:#b6cdd4;list-style:none;padding:2px 0}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:'▸ ';color:#5f93a5}
+  details[open] summary::before{content:'▾ '}
+  details pre{margin:8px 0 0;padding:10px 11px;max-height:190px;overflow:auto;background:#030b12;border:1px solid #16293a;color:#c4dce5;font:11.5px/1.7 Consolas,monospace;white-space:pre}
+  .manual{font-size:12.5px;line-height:1.8;color:#b6cdd4;margin-top:8px}
+  .manual table{width:100%;border-collapse:collapse;margin:6px 0 9px;font-size:12px}
+  .manual th,.manual td{border:1px solid #1f3b4c;padding:6px 8px;text-align:left}
+  .manual th{color:#8fb6c4;font-weight:500;background:#0a2130}
+  .manual td code{font:12px Consolas,monospace;color:#ffe6ad}
+  .manual p{margin:6px 0 0;color:#9fbac4}
+  .manual b{color:var(--gold2);font-weight:500}
+  .manual h3{margin:16px 0 6px;font:600 15px/1.5 "Microsoft YaHei",sans-serif;color:var(--gold2);letter-spacing:.5px}
+  .manual h3:first-child{margin-top:0}
+  .manual ol{margin:8px 0 0;padding-left:22px;color:#c0d2d8}
+  .manual ol li{margin:4px 0;line-height:1.8}
+  .manual pre{white-space:pre;overflow:auto}
+  .card-link{margin-top:8px;padding:6px 10px;border:1px solid #8a6d3e;background:#1a1408;color:var(--gold2);font-size:12px;letter-spacing:.5px;cursor:pointer}
+  .card-link:hover{border-color:var(--gold);background:#241b0a}
+  .fill{margin-top:7px;padding:6px 10px;border:1px solid #8a6d3e;background:transparent;color:var(--gold);font-size:11.5px;cursor:pointer}
+  .console{flex:1;min-height:64px;max-height:140px;overflow:auto;background:#030b12;border:1px solid #16293a;padding:9px 11px;font:11.5px/1.7 Consolas,"Microsoft YaHei",monospace;color:#9fb9c2;white-space:pre-wrap}
+  .console .ok{color:var(--ok)}.console .err{color:var(--bad)}.console .meta{color:#5f7681}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:70;padding:9px 15px;background:#0d2a30f2;border:1px solid #6d5a34;color:#f0dfb8;font-size:12px;letter-spacing:.5px;opacity:0;pointer-events:none;transition:opacity .25s}
+  .toast.show{opacity:1}
+  .modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#02070bd9;backdrop-filter:blur(3px)}
+  .modal[hidden]{display:none}
+  .panel{width:600px;max-width:92vw;max-height:90vh;overflow:auto;background:#081b28;border:1px solid #3f6b7e;box-shadow:0 30px 80px #000b;padding:26px 28px}
+  .panel .kick{font:11px Consolas,monospace;letter-spacing:3px;color:var(--cyan)}
+  .panel h2{margin:9px 0 8px;font:500 27px/1.3 "Songti SC",serif;letter-spacing:4px;color:#f3ecdc}
+  .panel p{margin:0;color:#c0d2d8;font-size:14px;line-height:1.9}
+  .panel ul{margin:15px 0 0;padding-left:20px;color:#c0d2d8;font-size:13.5px;line-height:2}
+  .panel ul b{color:var(--gold2);font-weight:600}
+  .panel code{font:12.5px Consolas,monospace;color:#ffe6ad;background:#04121b;padding:1px 5px}
+  .panel .btnrow{display:flex;gap:9px;margin-top:20px}
+  .panel .btnrow button{flex:1;padding:11px 13px;border:1px solid #8a6d3e;background:#0a2230;color:#d9c9a5;font-size:13px;letter-spacing:1px;cursor:pointer}
+  .panel .btnrow button.primary{background:var(--gold);color:#1b1307;border-color:var(--gold);font-weight:700}
+  .panel .btnrow button:disabled{opacity:.4;cursor:default}
+  .manual-panel{width:720px}
+  .manual-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .manual-close{border:0;background:none;color:#9fb9c2;font-size:26px;line-height:1;cursor:pointer;padding:0 4px}
+  .manual-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 14px;border-bottom:1px solid #1b3444;padding-bottom:12px}
+  .manual-tabs button{padding:8px 14px;border:1px solid #2c4a5f;background:#081722;color:#9fb9c2;font-size:13px;letter-spacing:.5px;cursor:pointer}
+  .manual-tabs button.is-active{border-color:var(--gold);color:#1b1307;background:var(--gold);font-weight:700}
+  .manual-body{font-size:13.5px;line-height:1.9;color:#c9dbe1}
+  .manual-body h3{margin:18px 0 5px;font:600 16px/1.5 "Microsoft YaHei",sans-serif;color:var(--gold2);letter-spacing:.5px}
+  .manual-body h3:first-child{margin-top:0}
+  .manual-body p{margin:4px 0 0;color:#c0d2d8;font-size:13.5px;line-height:1.9}
+  .manual-body code{font:12.5px Consolas,monospace;color:#ffe6ad;background:#04121b;padding:1px 5px}
+  .manual-body pre{margin:8px 0 0;padding:10px 12px;background:#030b12;border:1px solid #16293a;color:#c4dce5;font:12.5px/1.75 Consolas,monospace;white-space:pre;overflow:auto}
+  .manual-body .hint-card{display:flex;gap:12px;align-items:flex-start;border:1px solid #2c4a5f;background:#071b28;padding:11px 13px;margin:9px 0}
+  .manual-body .hint-no{display:grid;place-items:center;flex:none;width:24px;height:24px;border:1px solid var(--gold);color:var(--gold2);font:12px Consolas,monospace}
+  .manual-body .hint-card b{display:block;font-size:12px;letter-spacing:1.5px;color:var(--gold);font-weight:500;margin-bottom:2px}
+  .manual-body .hint-card p{margin:0;font-size:13.5px;line-height:1.8;color:#d6e4e8}
+  .manual-body .note{color:#8fb0bd;font-size:12.5px;line-height:1.8;margin:4px 0 10px}
+  .manual-body .step-card{margin-top:10px}
+  .manual-body .task{margin-top:10px}
+  @media(max-width:960px){
+    .stage{grid-template-columns:1fr;height:auto;min-height:0}
+    .cave-view{min-height:360px}
+    .code-panel{min-height:560px}
+    .brand span{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <img class="bg" src="./cave-bg.png" alt="珍珠洞窟背景">
+  <div class="shade"></div>
+
+  <header class="topbar">
+    <div class="brand">珍珠井 <span>LINEAR STRUCTURE I · STACK / 01</span></div>
+    <div class="levels">
+      <button class="level-chip is-current" type="button">01 取珍珠</button>
+      <button class="level-chip is-locked" type="button" data-locked="归还珍珠">02 归还珍珠 🔒</button>
+      <button class="level-chip is-locked" type="button" data-locked="珍珠表达式">03 珍珠表达式 🔒</button>
+    </div>
+    <div class="hud">
+      <button class="hud-btn" id="manual-open" type="button">教学手册</button>
+      <span class="chip">钥匙 <b id="key-count">0 / 1</b></span>
+      <span class="chip">步骤 <b id="step-count">1 / 3</b></span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="cave-view" aria-label="珍珠井">
+      <div class="chest-status" id="chest-status"><span class="lock"></span>宝箱锁 · 0 / 1</div>
+      <div class="well" aria-label="珍珠井，六颗珍珠压着钥匙">
+        <div class="rail"></div>
+        <div class="rope"></div>
+        <div class="pearls" id="pearls"></div>
+        <div class="base"></div>
+        <div class="key" id="well-key" aria-label="钥匙">
+          <svg viewBox="0 0 48 20"><rect x="1" y="3" width="12" height="14" fill="#b98a4d"/><rect x="2" y="4" width="10" height="12" fill="#ffd98a"/><rect x="4" y="6" width="6" height="8" fill="#0b1a24"/><rect x="5" y="7" width="4" height="6" fill="#67e1dc"/><rect x="12" y="9" width="27" height="4" fill="#e7b76d"/><rect x="12" y="9" width="27" height="1" fill="#ffd98a"/><rect x="33" y="13" width="4" height="4" fill="#e7b76d"/><rect x="39" y="13" width="4" height="6" fill="#e7b76d"/></svg>
+        </div>
+      </div>
+      <div class="cave-caption">井里只有一条规则：珍珠只能从最上面取。<br>钥匙在最底下。</div>
+    </section>
+
+    <section class="code-panel" aria-label="代码终端">
+      <div class="panel-head"><b>main.cpp</b><span id="stage-label">第 1 步 · 写一行 pop()</span><button id="panel-manual" class="mini-btn" type="button">教学</button></div>
+      <div class="task" id="task"></div>
+      <div class="step-card" id="step-card"></div>
+      <div class="editor">
+        <div class="gutter"><pre id="gutter"></pre></div>
+        <div class="editor-area">
+          <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+          <textarea class="code" id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="C++ 代码编辑器"></textarea>
+        </div>
+      </div>
+      <div class="line-explain" id="line-explain"></div>
+      <div class="toolbar">
+        <button id="run" type="button">运行 ▶</button>
+        <button id="reset" type="button">重置本步</button>
+        <button id="hint" type="button">提示</button>
+        <button id="next" class="next" type="button">下一步 →</button>
+      </div>
+      <details id="answer-fold">
+        <summary>标准答案</summary>
+        <pre id="answer-code"></pre>
+        <button class="fill" id="fill-answer" type="button">填入编辑器</button>
+      </details>
+      <details id="prologue-fold">
+        <summary>编程台提供的函数（自定义函数，不是你写的）</summary>
+        <div class="manual">
+          <table>
+            <thead><tr><th>函数</th><th>作用</th><th>返回</th><th>例子</th></tr></thead>
+            <tbody>
+              <tr><td><code>pop()</code></td><td>从井顶取走一颗珍珠</td><td>无（void）</td><td><code>pop();</code></td></tr>
+              <tr><td><code>push(x)</code></td><td>把编号 x 的珍珠放回井顶</td><td>无（void）</td><td><code>push(3);</code></td></tr>
+              <tr><td><code>size()</code></td><td>井里还剩几颗</td><td>int</td><td><code>int n = size();</code></td></tr>
+            </tbody>
+          </table>
+          <p>这三个都是游戏预先写好的<b>自定义函数</b>，不是 C++ 自带的；你只负责调用。pop/push 会检查井是否为空/满，并打印一行轨迹，动画就是这样回放的。下面是完整实现。</p>
+        </div>
+        <pre id="prologue-code"></pre>
+      </details>
+      <div class="console" id="console" role="status" aria-live="polite"><span class="meta">运行后，这里显示编译与执行结果。</span></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="modal" id="intro" hidden>
+    <div class="panel">
+      <div class="kick">HOW TO PLAY</div>
+      <h2>先看一分钟</h2>
+      <p>左边是一口珍珠井，井里 6 颗珍珠压着一把钥匙；右边是你写的 C++ 程序。程序运行后，井会照着代码动。</p>
+      <ul>
+        <li><b>代码从上往下执行</b>：<code>int main() { ... }</code> 是程序入口，花括号里是程序主体。</li>
+        <li><b>每条语句以分号 ; 结束</b>；<code>//</code> 后面是注释，不会执行。</li>
+        <li><b>pop()</b> 是游戏预先写好的自定义函数：把井顶的一颗珍珠取走。它不是 C++ 自带的，也不是编译器内置的；它写在你的 main 前面，和你的程序一起编译。你可以点开「教学手册 → 函数手册」看它的完整实现。</li>
+        <li><b>push(x)</b> 把一颗珍珠放回井顶；<b>size()</b> 返回井里还剩几颗；这两个下一关会用到。</li>
+        <li>每一步都有「本步新东西」讲解、行讲解、四级提示和标准答案；编辑区里点某一行，下面会解释这一行。</li>
+      </ul>
+      <p style="margin-top:14px;color:#8fb0bd;font-size:12.5px">以后想重看：点右上角「教学手册」；每一步也可以点代码区右上角的「教学」。</p>
+      <div class="btnrow">
+        <button id="intro-manual" type="button">打开完整手册</button>
+        <button id="intro-start" class="primary" type="button">知道了，开始</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="manual" hidden>
+    <div class="panel manual-panel">
+      <div class="manual-top">
+        <div><div class="kick">FIELD MANUAL</div><h2>教学手册</h2></div>
+        <button class="manual-close" id="manual-close" type="button" aria-label="关闭教学手册">×</button>
+      </div>
+      <div class="manual-tabs" role="tablist" aria-label="教学手册目录">
+        <button type="button" data-tab="intro" class="is-active">入门</button>
+        <button type="button" data-tab="step">本步讲解</button>
+        <button type="button" data-tab="hints">提示</button>
+        <button type="button" data-tab="funcs">函数手册</button>
+      </div>
+      <div class="manual-body" id="manual-body"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="success" hidden>
+    <div class="panel">
+      <div class="kick">PEARL WELL / TRIAL CLEAR</div>
+      <h2>第一把钥匙</h2>
+      <p>你写程序把六颗珍珠从井顶一颗颗弹出来（pop），钥匙才落下来。</p>
+      <ul>
+        <li><b>pop()</b>：取走栈顶的一颗。</li>
+        <li><b>push(x)</b>：把一颗放回栈顶。</li>
+        <li>编号 1 的珍珠在最上面，最先被 pop；6 在最底下，最后被 pop。最后放进去的，最先取出来——这就是<b>栈</b>。</li>
+        <li>下一关：把珍珠按原顺序放回去，你会遇到<b>辅助栈</b>。</li>
+      </ul>
+      <div class="btnrow">
+        <button id="again" type="button">再玩一次</button>
+        <button id="locked-next" type="button" disabled>下一关 · 未开放</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const PROLOGUE = [
+    '#include <iostream>',
+    '#include <cstdlib>',
+    'using namespace std;',
+    '',
+    '// 井里的珍珠：数组下标 0 是井底，最后一个是井顶',
+    'static int well[8] = {6, 5, 4, 3, 2, 1};',
+    'static int wellTop = 6;',
+    '',
+    '// pop：从井顶取走一颗；井空时退出',
+    'void pop() {',
+    '  if (wellTop <= 0) { cout << "ABYSS_EMPTY" << endl; exit(3); }',
+    '  int v = well[--wellTop];',
+    '  cout << "ABYSS_POP " << v << endl;',
+    '}',
+    '',
+    '// push：把一颗珍珠放回井顶；井满时退出',
+    'void push(int v) {',
+    '  if (wellTop >= 8) { cout << "ABYSS_FULL" << endl; exit(4); }',
+    '  well[wellTop++] = v;',
+    '  cout << "ABYSS_PUSH " << v << endl;',
+    '}',
+    '',
+    '// size：井里还剩几颗',
+    'int size() { return wellTop; }',
+    '',
+    '// state：打印当前井里的珍珠（调试用）',
+    'void state() {',
+    '  cout << "ABYSS_STATE";',
+    '  for (int i = 0; i < wellTop; i++) cout << " " << well[i];',
+    '  cout << endl;',
+    '}',
+  ].join('\n');
+
+  const FUNCS_HTML = [
+    '<h3>pop() 是游戏写的自定义函数，不是编译器内置</h3>',
+    '<p>C++ 标准库没有全局的 <code>pop()</code>；标准库里是 <code>std::stack</code> 才有 pop()。这里你调用的 <code>pop()</code> 是游戏预先写在你的 main 前面的普通 C++ 函数：编译时它和你的 main 一起交给 g++。编译器不知道「珍珠」和「井」，它只负责编译代码。</p>',
+    '<h3>pop() 里面是什么</h3>',
+    '<pre>static int well[8] = {6, 5, 4, 3, 2, 1}; // 井：下标 0 是井底，最后一个是井顶',
+    'static int wellTop = 6;                    // 井里现有 6 颗',
+    '',
+    'void pop() {',
+    '  // ① 空井检查：没有珍珠就退出，防止越界',
+    '  if (wellTop &lt;= 0) { cout &lt;&lt; "ABYSS_EMPTY" &lt;&lt; endl; exit(3); }',
+    '  // ② 先把栈顶指针减 1，再取那个位置：6 → 5，取 well[5] = 1',
+    '  int v = well[--wellTop];',
+    '  // ③ 打印轨迹；前端读到 ABYSS_POP 1 才播放珍珠飞出的动画',
+    '  cout &lt;&lt; "ABYSS_POP " &lt;&lt; v &lt;&lt; endl;',
+    '}</pre>',
+    '<h3>执行一次 pop() 发生了什么</h3>',
+    '<ol>',
+    '<li>检查 <code>wellTop &lt;= 0</code>：空井就直接结束，不会访问不存在的下标。</li>',
+    '<li><code>--wellTop</code> 是前置自减：先把 6 减成 5，再读 <code>well[5]</code>，拿到编号 1 的珍珠。</li>',
+    '<li>打印 <code>ABYSS_POP 1</code>：这就是左边动画的来源，不是魔法。</li>',
+    '<li>下一次 pop 时 wellTop 从 5 减到 4，取 <code>well[4] = 2</code>，依此类推。</li>',
+    '</ol>',
+    '<h3>游戏提供的三个函数</h3>',
+    '<table>',
+    '<thead><tr><th>函数</th><th>作用</th><th>返回</th><th>例子</th></tr></thead>',
+    '<tbody>',
+    '<tr><td><code>pop()</code></td><td>从井顶取走一颗珍珠</td><td>无（void）</td><td><code>pop();</code></td></tr>',
+    '<tr><td><code>push(x)</code></td><td>把编号 x 的珍珠放回井顶</td><td>无（void）</td><td><code>push(3);</code></td></tr>',
+    '<tr><td><code>size()</code></td><td>井里还剩几颗</td><td>int</td><td><code>int n = size();</code></td></tr>',
+    '</tbody>',
+    '</table>',
+    '<p>这三个都是游戏预先写好的<b>自定义函数</b>，不是 C++ 自带的，也不是编译器内置的；你只负责调用。pop/push 会检查井是否为空/满，并打印一行轨迹，动画就是这样回放的。</p>',
+  ].join('\n');
+
+  const STAGES = [
+    {
+      title: '第 1 步 · 写一行 pop()',
+      task: '<b>目标</b>在 main 里写一行 <code>pop();</code>，运行后只取走最上面的一颗珍珠。',
+      goal: 1,
+      card: '<h3>本步新东西：调用函数<em>FUNCTION CALL</em></h3>' +
+            '<p><code>pop();</code> 是调用游戏预先写好的函数。它不是 C++ 自带的，也不是编译器内置的——是游戏写在你的 main 前面的自定义函数。pop 是函数名，<code>()</code> 表示调用它，<code>;</code> 表示这条语句结束。</p>' +
+            '<pre>pop();\n│   │\n│   └─ 括号：调用它（pop 没有参数）\n└───── 函数名：从井顶取走一颗珍珠</pre>' +
+            '<button type="button" class="card-link" data-manual="funcs">看 pop() 里面是什么 →</button>',
+      starter: [
+        'int main() {',
+        '  // 在这里写一行 pop();',
+        '  return 0;',
+        '}',
+      ].join('\n'),
+      answer: [
+        'int main() {',
+        '  pop();',
+        '  return 0;',
+        '}',
+      ].join('\n'),
+      hints: [
+        '井里只能从最上面取；pop() 就是「取走井顶的一颗」。',
+        '函数调用要写函数名和一对括号，末尾加分号：pop();',
+        '把 pop(); 单独写在一条线上，位置在 return 0; 的上面。',
+        '在注释下面输入 pop();，然后点「运行」。',
+      ],
+    },
+    {
+      title: '第 2 步 · 写三行 pop()',
+      task: '<b>目标</b>一行 pop(); 只取一颗。再写两行 pop();，让程序一共取走 3 颗珍珠。',
+      goal: 3,
+      card: '<h3>本步新东西：顺序执行<em>SEQUENCE</em></h3>' +
+            '<p>代码从上往下，一行接一行执行。每遇到一次 <code>pop();</code>，井顶就少一颗珍珠；三行就取三颗。</p>' +
+            '<pre>pop();   // 第 1 颗\npop();   // 第 2 颗\npop();   // 第 3 颗</pre>',
+      starter: [
+        'int main() {',
+        '  pop();',
+        '  // 再写两行 pop();',
+        '  return 0;',
+        '}',
+      ].join('\n'),
+      answer: [
+        'int main() {',
+        '  pop();',
+        '  pop();',
+        '  pop();',
+        '  return 0;',
+        '}',
+      ].join('\n'),
+      hints: [
+        '每调用一次 pop() 只取一颗珍珠；要取三颗，就要调用三次。',
+        '代码从上往下执行；直接把已有的 pop(); 复制两行。',
+        '在第一个 pop(); 下面再写两行 pop();。',
+        '运行后井里应该剩 3 颗珍珠（编号 4、5、6）。',
+      ],
+    },
+    {
+      title: '第 3 步 · 取完六颗',
+      task: '<b>目标</b>井里有 6 颗珍珠。写 6 行 pop();，或者用 for 循环把它们全部取走，让钥匙落下来。',
+      goal: 6,
+      card: '<h3>本步新东西：for 循环<em>FOR LOOP</em></h3>' +
+            '<p>重复同一段代码不用复制六遍；<code>for</code> 把「起点、条件、每轮加 1」写在括号里，花括号里是循环体。</p>' +
+            '<pre>for (int i = 0;   // ① 从 0 开始\n     i &lt; 6;       // ② 只要 i 小于 6 就继续\n     i++) {       // ③ 每轮结束 i 加 1\n  pop();          // ④ 循环体：每轮取一颗\n}</pre>',
+      starter: [
+        'int main() {',
+        '  // 井里有 6 颗珍珠，全部取走',
+        '  // 可以写 6 行 pop();，也可以用 for 循环',
+        '  return 0;',
+        '}',
+      ].join('\n'),
+      answer: [
+        'int main() {',
+        '  for (int i = 0; i < 6; i++) {',
+        '    pop();',
+        '  }',
+        '  return 0;',
+        '}',
+      ].join('\n'),
+      hints: [
+        '钥匙在最底下，必须把 6 颗全部取走。',
+        '重复 6 次可以用 for 循环；循环体里放 pop();。',
+        '形状：for (int i = 0; i < ___; i++) { pop(); }',
+        '把上界填成 6，花括号里写 pop();，然后运行。',
+      ],
+    },
+  ];
+
+  const HINT_LABELS = ['概念', '语法', '代码形状', '具体'];
+
+  const $ = (sel) => document.querySelector(sel);
+  const pearlsEl = $('#pearls');
+  const keyEl = $('#well-key');
+  const chestStatus = $('#chest-status');
+  const stageLabel = $('#stage-label');
+  const taskEl = $('#task');
+  const stepCard = $('#step-card');
+  const codeEl = $('#code');
+  const highlightEl = $('#highlight');
+  const gutterEl = document.querySelector('#gutter');
+  const lineExplain = $('#line-explain');
+  const consoleEl = $('#console');
+  const hintBtn = $('#hint');
+  const runBtn = $('#run');
+  const resetBtn = $('#reset');
+  const nextBtn = $('#next');
+  const keyCount = $('#key-count');
+  const stepCount = $('#step-count');
+  const toastEl = $('#toast');
+  const successEl = $('#success');
+  const introEl = $('#intro');
+  const manualEl = $('#manual');
+  const manualBody = $('#manual-body');
+  const answerCode = $('#answer-code');
+
+  let stageIndex = 0;
+  let manualTab = 'intro';
+  let busy = false;
+  let pearlState = [];
+  let animating = false;
+
+  function escapeHtml(s){
+    return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  }
+
+  function highlightLine(line){
+    let out = '', i = 0;
+    while (i < line.length){
+      const ch = line[i];
+      if (ch === '/' && line[i+1] === '/'){
+        out += '<span class="tok-c">' + escapeHtml(line.slice(i)) + '</span>';
+        break;
+      }
+      if (/[A-Za-z_]/.test(ch)){
+        const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(line.slice(i));
+        const word = m[0];
+        let cls = '';
+        if (/^(for|while|if|else|return)$/.test(word)) cls = 'tok-k';
+        else if (/^(int|void|bool|char)$/.test(word)) cls = 'tok-t';
+        else if (/^(pop|push|size|state|main)$/.test(word)) cls = 'tok-f';
+        out += cls ? '<span class="' + cls + '">' + escapeHtml(word) + '</span>' : escapeHtml(word);
+        i += word.length;
+        continue;
+      }
+      if (/[0-9]/.test(ch)){
+        const m = /^[0-9]+/.exec(line.slice(i));
+        out += '<span class="tok-n">' + m[0] + '</span>';
+        i += m[0].length;
+        continue;
+      }
+      out += escapeHtml(ch);
+      i++;
+    }
+    return out;
+  }
+
+  function renderEditor(){
+    const lines = codeEl.value.split('\n');
+    highlightEl.innerHTML = lines.map(highlightLine).join('\n') + '\n';
+    gutterEl.textContent = lines.map((_, i) => i + 1).join('\n');
+    syncScroll();
+    updateLineExplain();
+  }
+
+  function syncScroll(){
+    highlightEl.scrollTop = codeEl.scrollTop;
+    highlightEl.scrollLeft = codeEl.scrollLeft;
+    gutterEl.style.transform = 'translateY(' + (-codeEl.scrollTop) + 'px)';
+  }
+
+  function lineExplanation(line){
+    const t = line.trim();
+    if (!t) return '空行：不影响程序。';
+    if (t.startsWith('//')) return '注释：// 后面的内容不会执行。';
+    if (/^int\s+main\s*\(/.test(t)) return '程序的入口：运行时从这里开始执行；{ 表示代码块开始。';
+    if (t === '}') return '代码块结束。';
+    if (/^pop\s*\(\s*\)\s*;/.test(t)) return '调用游戏提供的 pop()：从井顶取走一颗珍珠；分号结束这条语句。';
+    if (/^pop\s*\(\s*\)/.test(t)) return '调用 pop()，但末尾少了分号 ;。';
+    if (/^push\s*\(/.test(t)) return '调用游戏提供的 push(x)：把一颗珍珠放到井顶。';
+    if (/^size\s*\(/.test(t)) return '调用 size()：返回井里还剩几颗珍珠。';
+    if (/^for\s*\(/.test(t)) return 'for 循环：初始化 i；每轮判断条件；每轮结束 i++；花括号里是循环体。';
+    if (/^return\s+0\s*;/.test(t)) return 'return 0; 表示程序正常结束。';
+    if (t === '{') return '{ 表示代码块开始。';
+    if (/^take\s*\(/.test(t)) return '这口井的函数叫 pop()，不是 take()。';
+    if (/^put\s*\(/.test(t)) return '这口井的函数叫 push(x)，不是 put(x)。';
+    return '这一行会按 C++ 语法执行。';
+  }
+
+  function updateLineExplain(){
+    const pos = codeEl.selectionStart || 0;
+    const lines = codeEl.value.split('\n');
+    const n = Math.min(lines.length, Math.max(1, codeEl.value.slice(0, pos).split('\n').length));
+    lineExplain.innerHTML = '<b>第 ' + n + ' 行</b>' + escapeHtml(lineExplanation(lines[n-1] || ''));
+  }
+
+  function setConsole(text, cls){
+    consoleEl.innerHTML = '';
+    const span = document.createElement('span');
+    if (cls) span.className = cls;
+    span.textContent = text;
+    consoleEl.append(span);
+  }
+
+  function appendConsole(text, cls){
+    const span = document.createElement('span');
+    if (cls) span.className = cls;
+    span.textContent = text;
+    consoleEl.append(span);
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+
+  let toastTimer = 0;
+  function toast(text){
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+
+  function wait(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+  function renderWell(){
+    pearlsEl.innerHTML = '';
+    pearlState.forEach((n) => {
+      const p = document.createElement('div');
+      p.className = 'pearl';
+      p.dataset.n = String(n);
+      p.setAttribute('aria-label', '珍珠 ' + n);
+      pearlsEl.append(p);
+    });
+    keyEl.classList.toggle('is-free', pearlState.length === 0);
+  }
+
+  function resetWell(){
+    pearlState = [1,2,3,4,5,6];
+    renderWell();
+  }
+
+  async function takeAnimation(){
+    const first = pearlsEl.firstElementChild;
+    if (first){
+      first.classList.add('is-taken');
+      pearlState.shift();
+      await wait(250);
+      first.remove();
+    }
+    keyEl.classList.toggle('is-free', pearlState.length === 0);
+  }
+
+  function setStage(index){
+    stageIndex = index;
+    const stage = STAGES[index];
+    stageLabel.textContent = stage.title;
+    taskEl.innerHTML = stage.task;
+    stepCard.innerHTML = stage.card;
+    codeEl.value = stage.starter;
+    answerCode.textContent = stage.answer;
+    hintBtn.disabled = false;
+    nextBtn.classList.remove('is-visible');
+    stepCount.textContent = (index + 1) + ' / 3';
+    setConsole('运行后，这里显示编译与执行结果。', 'meta');
+    resetWell();
+    renderEditor();
+    codeEl.focus({preventScroll:true});
+    codeEl.setSelectionRange(0, 0);
+    updateLineExplain();
+    if (!manualEl.hidden) renderManual(manualTab);
+  }
+
+  const INTRO_HTML = (
+    '<h3>1. 代码怎么运行</h3>' +
+    '<p>左边是一口珍珠井，井里 6 颗珍珠压着一把钥匙；右边是你的 C++ 程序。程序运行后，井会照着代码动。</p>' +
+    '<p><code>int main() { ... }</code> 是程序入口，花括号里是程序主体；代码从上往下执行。每条语句以分号 <code>;</code> 结束，<code>//</code> 后面是注释，不会执行。</p>' +
+    '<h3>2. 井的规则和提供给你的函数</h3>' +
+    '<p>井里只有一条规则：珍珠只能从最上面取。游戏预先写好了三个<b>自定义函数</b>，不是你写的，你只负责调用：</p>' +
+    '<pre>pop();      // 从井顶取走一颗珍珠\npush(3);    // 把编号 3 的珍珠放回井顶\nsize();     // 井里还剩几颗</pre>' +
+    '<p>pop / push 会检查井是否为空或满，并打印一行轨迹，左边的动画就是这样回放的。它们不是 C++ 自带的函数；完整实现在「函数手册」页签。</p>' +
+    '<h3>3. 卡住了怎么办</h3>' +
+    '<p>每一步都有「本步讲解」「提示」和「标准答案」。提示按「概念 → 语法 → 代码形状 → 具体」四级给出；先自己想，再看下一条。编辑区里点某一行，下面会解释这一行。</p>'
+  );
+
+  function manualHtml(tab){
+    const stage = STAGES[stageIndex];
+    if (tab === 'step'){
+      return '<h3>' + stage.title + '</h3>' +
+             '<div class="task">' + stage.task + '</div>' +
+             '<div class="step-card">' + stage.card + '</div>' +
+             '<p class="note">提示和函数手册在其它页签；随时可以回到这里重看。</p>';
+    }
+    if (tab === 'hints'){
+      let html = '<h3>' + stage.title + ' · 提示</h3>' +
+                 '<p class="note">由浅到深：先看「概念」，还不会再看「语法」「代码形状」「具体」。可以反复看。</p>';
+      stage.hints.forEach((hint, i) => {
+        html += '<div class="hint-card"><span class="hint-no">' + (i + 1) + '</span><div><b>' +
+                (HINT_LABELS[i] || '提示') + '</b><p>' + escapeHtml(hint) + '</p></div></div>';
+      });
+      return html;
+    }
+    if (tab === 'funcs'){
+      const manual = document.querySelector('#prologue-fold .manual');
+      return (manual ? manual.innerHTML : '') +
+             '<h3>完整源码</h3>' +
+             '<pre>' + escapeHtml(PROLOGUE) + '</pre>';
+    }
+    return INTRO_HTML;
+  }
+
+  function renderManual(tab){
+    manualTab = tab;
+    manualEl.querySelectorAll('.manual-tabs button').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.tab === tab);
+      btn.setAttribute('aria-selected', String(btn.dataset.tab === tab));
+    });
+    manualBody.innerHTML = manualHtml(tab);
+    manualBody.scrollTop = 0;
+  }
+
+  function openManual(tab){
+    introEl.hidden = true;
+    manualEl.hidden = false;
+    renderManual(tab || 'intro');
+    $('#manual-close').focus({preventScroll:true});
+  }
+
+  function closeManual(){
+    manualEl.hidden = true;
+  }
+
+  function compileHint(raw){
+    if (/expected ';'/.test(raw)) return '这条语句末尾少了分号 ;';
+    if (/'take'/.test(raw) && /not declared/.test(raw)) return '这口井的函数叫 pop()，不是 take()';
+    if (/'put'/.test(raw) && /not declared/.test(raw)) return '这口井的函数叫 push(x)，不是 put(x)';
+    if (/was not declared in this scope/.test(raw)) return '有名字没有声明，检查函数名是不是 pop() / push() / size()，注意大小写';
+    if (/expected '\)'/.test(raw)) return '括号没有配对，检查这一行的 ( 和 )';
+    if (/expected '\}'/.test(raw)) return '花括号没有配对，检查 { 和 }';
+    if (/expected primary-expression/.test(raw)) return '这里缺一个表达式，检查运算符或括号';
+    return '编译器不接受这一行，先看下面的 g++ 原文';
+  }
+
+  async function run(){
+    if (busy || animating) return;
+    const code = codeEl.value;
+    if (!/int\s+main\s*\(/.test(code)){
+      setConsole('找不到 int main()。点「重置本步」可以找回起点。', 'err');
+      return;
+    }
+    busy = true;
+    runBtn.disabled = true;
+    runBtn.textContent = '编译中…';
+    setConsole('正在提交给 g++ 编译…', 'meta');
+    const started = performance.now();
+    try{
+      const res = await fetch('/api/compile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: PROLOGUE + '\n#line 1 "main.cpp"\n' + code + '\n' })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data){
+        setConsole('编译服务没有返回结果。确认页面是用 node serve.mjs 启动的。', 'err');
+        return;
+      }
+      if (!data.ok){
+        if (data.stage === 'compile'){
+          const raw = (data.compile && data.compile.stderr) || '';
+          const first = raw.split('\n').find(l => /error:/.test(l)) || raw.split('\n')[0] || '编译没有通过。';
+          setConsole('编译没有通过：' + compileHint(first) + '\n（g++ 原文：' + first.trim() + '）', 'err');
+          return;
+        }
+        setConsole(data.message || '运行失败，请稍后重试。', 'err');
+        return;
+      }
+      if (data.run && data.run.timedOut){
+        setConsole('程序运行超过 3 秒。检查循环是否能结束。', 'err');
+        return;
+      }
+      const out = (data.run && data.run.stdout) || '';
+      const pops = [...out.matchAll(/ABYSS_POP\s+(\d+)/g)].map(m => Number(m[1]));
+      if (out.includes('ABYSS_EMPTY')){
+        setConsole('井已经空了，程序还在 pop。这一步只需要取 ' + STAGES[stageIndex].goal + ' 颗。', 'err');
+        return;
+      }
+      if (!pops.length){
+        setConsole('程序跑完了，但一颗珍珠都没有取。检查有没有在 main 里写 pop();。', 'err');
+        return;
+      }
+      animating = true;
+      appendConsole('运行 ' + Math.round(performance.now() - started) + 'ms，pop 了 ' + pops.length + ' 颗。', 'meta');
+      for (let i = 0; i < pops.length; i++) await takeAnimation();
+      animating = false;
+      const goal = STAGES[stageIndex].goal;
+      if (pops.length !== goal){
+        setConsole('这一步需要取 ' + goal + ' 颗，程序取了 ' + pops.length + ' 颗。改代码再运行。', 'err');
+        await wait(700);
+        resetWell();
+        return;
+      }
+      setConsole('通过：取了 ' + pops.length + ' 颗珍珠。', 'ok');
+      if (stageIndex < STAGES.length - 1){
+        nextBtn.classList.add('is-visible');
+        appendConsole('\n点「下一步」继续。', 'meta');
+      } else {
+        keyCount.textContent = '1 / 1';
+        chestStatus.classList.add('is-open');
+        chestStatus.innerHTML = '<span class="lock"></span>宝箱锁 · 已开启';
+        appendConsole('\n钥匙落到锁孔里了。', 'ok');
+        successEl.hidden = false;
+        $('#again').focus({preventScroll:true});
+      }
+    } catch (error){
+      setConsole('无法连接编译服务。确认页面是用 node serve.mjs 启动的，并且服务器上已安装 g++。', 'err');
+    } finally {
+      busy = false;
+      animating = false;
+      runBtn.disabled = false;
+      runBtn.textContent = '运行 ▶';
+    }
+  }
+
+  codeEl.addEventListener('input', renderEditor);
+  codeEl.addEventListener('scroll', syncScroll, { passive: true });
+  codeEl.addEventListener('click', updateLineExplain);
+  codeEl.addEventListener('keyup', updateLineExplain);
+  codeEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey){
+      event.preventDefault();
+      const start = codeEl.selectionStart, end = codeEl.selectionEnd;
+      codeEl.setRangeText('  ', start, end, 'end');
+      renderEditor();
+    } else if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey){
+      event.preventDefault();
+      const start = codeEl.selectionStart;
+      const before = codeEl.value.slice(0, start);
+      const lineStart = before.lastIndexOf('\n') + 1;
+      const indent = (/^[ \t]*/.exec(codeEl.value.slice(lineStart)) || [''])[0];
+      const extra = /\{\s*$/.test(before) ? '  ' : '';
+      codeEl.setRangeText('\n' + indent + extra, start, codeEl.selectionEnd, 'end');
+      renderEditor();
+    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)){
+      event.preventDefault();
+      run();
+    }
+  });
+
+  runBtn.addEventListener('click', run);
+  resetBtn.addEventListener('click', () => {
+    const stage = STAGES[stageIndex];
+    codeEl.value = stage.starter;
+    hintBtn.disabled = false;
+    nextBtn.classList.remove('is-visible');
+    resetWell();
+    renderEditor();
+    setConsole('已恢复到本步起点。', 'meta');
+  });
+  hintBtn.addEventListener('click', () => openManual('hints'));
+  stepCard.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-manual]');
+    if (btn) openManual(btn.dataset.manual);
+  });
+  nextBtn.addEventListener('click', () => {
+    if (stageIndex < STAGES.length - 1) setStage(stageIndex + 1);
+  });
+  $('#fill-answer').addEventListener('click', () => {
+    codeEl.value = STAGES[stageIndex].answer;
+    renderEditor();
+    setConsole('标准答案已填入。先看一遍，再点运行。', 'meta');
+  });
+  document.querySelectorAll('[data-locked]').forEach(button => {
+    button.addEventListener('click', () => toast('「' + button.dataset.locked + '」在下一版接入。'));
+  });
+  $('#again').addEventListener('click', () => {
+    successEl.hidden = true;
+    keyCount.textContent = '0 / 1';
+    chestStatus.classList.remove('is-open');
+    chestStatus.innerHTML = '<span class="lock"></span>宝箱锁 · 0 / 1';
+    setStage(0);
+  });
+  $('#locked-next').addEventListener('click', () => toast('下一关在下一版接入。'));
+  $('#manual-open').addEventListener('click', () => openManual(manualTab));
+  $('#panel-manual').addEventListener('click', () => openManual('step'));
+  $('#manual-close').addEventListener('click', closeManual);
+  manualEl.addEventListener('click', (event) => {
+    if (event.target === manualEl) closeManual();
+  });
+  manualEl.querySelectorAll('.manual-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => renderManual(btn.dataset.tab));
+  });
+  $('#intro-start').addEventListener('click', () => {
+    introEl.hidden = true;
+    codeEl.focus({preventScroll:true});
+  });
+  $('#intro-manual').addEventListener('click', () => openManual('intro'));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape'){
+      if (!successEl.hidden) successEl.hidden = true;
+      else if (!manualEl.hidden) closeManual();
+      else if (!introEl.hidden) { introEl.hidden = true; codeEl.focus({preventScroll:true}); }
+    }
+  });
+
+  $('#prologue-code').textContent = PROLOGUE;
+  document.querySelector('#prologue-fold .manual').innerHTML = FUNCS_HTML;
+  setStage(0);
+  introEl.hidden = false;
+  $('#intro-start').focus({preventScroll:true});
+})();
+</script>
+</body>
+</html>

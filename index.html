@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#182c40">
+  <title>静海 · ABYSS — 计算机科学探险</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23383e40'/%3E%3Cpath d='M7 10h18v3H7zm3 6h12v3H10zm3 6h6v3h-6z' fill='%23e3e6e4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="course-hub.css">
+  <link rel="stylesheet" href="code-lab.css">
+  <script defer src="vendor/three.min.js"></script>
+  <script defer src="js/voxel-world.js"></script>
+  <script defer src="vendor/nicechunk-blocks/tiles.js"></script>
+  <script defer src="js/map.js"></script>
+  <script defer src="js/navigation.js"></script>
+  <script defer src="js/learning-puzzles.js"></script>
+  <script defer src="js/code-lab.js"></script>
+  <script defer src="js/camera.js"></script>
+  <script defer src="js/hands.js"></script>
+  <script defer src="js/scene.js"></script>
+  <script defer src="js/settings.js"></script>
+  <script defer src="js/help.js"></script>
+  <script defer src="js/course-hub.js"></script>
+</head>
+<body>
+  <main class="world" aria-label="彩色水下体素场景">
+    <canvas id="ocean" tabindex="0" aria-label="水下场景。点击开始漫游，WASD 或方向键游动，空格上浮，C 在当前区域内下潜，跨层必须先解锁闸门并靠近按 E，V 切换视角，Esc 退出漫游。"></canvas>
+    <div id="crosshair" aria-hidden="true" hidden></div>
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="water-light" aria-hidden="true"></div>
+
+    <section class="vitals" aria-label="生命状态">
+      <div class="vital">
+        <svg class="vital-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3v6m-3-6v6h6V3M8 9v12m10-18v18m0-18c-5 4-5 9 0 9"/></svg>
+        <div class="vital-content"><div class="vital-label"><span>饱腹 <span class="en">FOOD</span></span><span class="value">100<span>%</span></span></div><div class="meter" role="progressbar" aria-label="饱腹条" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span></span></div></div>
+      </div>
+      <div class="vital">
+        <svg class="vital-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 3h6m-3 0v4M7 10l5-4 5 4v11H7zM7 15h10"/></svg>
+        <div class="vital-content"><div class="vital-label"><span>氧气 <span class="en">OXYGEN</span></span><span class="value">100<span>%</span></span></div><div class="meter" role="progressbar" aria-label="氧气条" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span></span></div></div>
+      </div>
+    </section>
+
+    <header class="brand"><svg viewBox="0 0 30 30" fill="none" aria-hidden="true"><path d="M3 6h24M6 13h18M10 20h10M14 27h2"/></svg><div><b>ABYSS</b><span>计算机科学探险</span></div></header>
+
+    <nav class="hud-nav" aria-label="小地图与快捷操作">
+      <div class="hud-map">
+        <canvas id="reef-minimap" width="192" height="192" role="img" aria-label="三层洞窟路线图。亮色箭头表示人物位置，青色虚线与脉冲方框表示当前教学目标。"></canvas>
+        <span class="hud-map__compass" aria-hidden="true"><b>N</b><i>E</i><i>S</i><i>W</i></span>
+      </div>
+      <div class="hud-actions">
+        <button id="start-swim" type="button" aria-label="开始漫游" title="开始漫游"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16c2.2-2.2 4.4-2.2 6.6 0s4.4 2.2 6.6 0 3-2 4.8-.6M3 20c2.2-2.2 4.4-2.2 6.6 0s4.4 2.2 6.6 0 3-2 4.8-.6M8 5l8 4-8 4 1.4-4z"/></svg></button>
+        <button id="view-toggle" type="button" aria-label="切换第一/第三人称" title="切换视角"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
+        <button id="open-course-map" type="button" aria-label="打开课程航图" title="课程航图"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5 9.3 3l5.4 2.5L20 3v15.5L14.7 21l-5.4-2.5L4 21V5.5ZM9.3 3v15.5M14.7 5.5V21"/></svg></button>
+        <button id="help" type="button" aria-label="操作帮助" aria-haspopup="dialog" aria-expanded="false" aria-controls="help-panel" title="操作帮助"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.6"/><path d="M12 17h.01"/></svg></button>
+      </div>
+    </nav>
+
+    <aside class="mission-card" aria-label="当前探索">
+      <header class="mission-card__head"><h2>当前探索</h2><span id="course-build-count">5 / 16 可互动</span></header>
+      <ol class="mission-list">
+        <li>
+          <span class="mission-list__no">1</span>
+          <div><h3 id="mission-peek-title">运算符优先级</h3><p id="mission-peek-description">双栈手走 3+4×5：数字入数栈、符号入符栈，先乘后加算出 23。</p></div>
+          <span id="mission-current-percent" class="mission-list__pct">0%</span>
+        </li>
+        <li>
+          <span class="mission-list__no">2</span>
+          <div><h3 id="mission-next-title">手动 + 编程冒泡</h3></div>          <span id="mission-next-percent" class="mission-list__pct">0%</span>
+        </li>
+      </ol>
+      <div class="mission-card__actions"><button id="guide-mission" type="button">标记路线</button><button id="peek-map" type="button">查看课程航图</button></div>
+      <p id="mission-peek-note" hidden></p>
+      <div id="world-objective" class="world-objective" role="status" aria-live="polite" hidden><i id="world-objective-arrow" class="world-objective__arrow" aria-hidden="true">↑</i><span>航线目标</span><strong id="world-objective-title"></strong><small id="world-objective-distance"></small></div>
+    </aside>
+    <button id="world-interaction" class="world-interaction" type="button" hidden><kbd>E</kbd><span id="world-interaction-label">交互</span></button>
+    <section id="puzzle-hud" class="puzzle-hud hologram-surface" role="dialog" aria-modal="true" aria-label="全息教学关卡" hidden>
+      <div class="hologram-scan" aria-hidden="true"></div>
+      <div class="puzzle-hud__top"><span id="puzzle-hud-stage">HOLOGRAPHIC LESSON</span><button id="puzzle-exit" type="button" aria-label="关闭全息投影">关闭投影 ×</button></div>
+      <h2 id="puzzle-hud-title">水下练习</h2>
+      <p id="puzzle-hud-instruction"></p>
+      <output id="puzzle-hud-state" aria-live="polite"></output>
+      <div id="bubble-board" class="pixel-game bubble-board" aria-label="鱼群排序手动游戏" hidden></div>
+      <div id="expr-board" class="pixel-game expr-board" aria-label="双栈表达式求值手动游戏" hidden>
+        <div class="expr-tokens" id="expr-tokens" role="img" aria-label="表达式 3 + 4 × 5"></div>
+        <div class="expr-stacks">
+          <div class="expr-stack">
+            <h3>数栈 <small>OPERANDS</small></h3>
+            <ol id="expr-operands"></ol>
+          </div>
+          <div class="expr-stack">
+            <h3>符栈 <small>OPERATORS</small></h3>
+            <ol id="expr-operators"></ol>
+          </div>
+        </div>
+        <div class="expr-controls">
+          <button id="expr-push" type="button">压入 · 读取下一个</button>
+          <button id="expr-reduce" type="button">弹出运算</button>
+        </div>
+      </div>
+      <div id="sy-board" class="pixel-game sy-board" aria-label="Shunting-yard 中缀转后缀手动游戏" hidden>
+        <div class="sy-tokens" id="sy-tokens" role="img" aria-label="中缀表达式"></div>
+        <div class="sy-main">
+          <div class="sy-queue">
+            <h3>输出队列 <small>OUTPUT</small></h3>
+            <ol id="sy-output"></ol>
+          </div>
+          <div class="sy-stack">
+            <h3>符栈 <small>STACK</small></h3>
+            <ol id="sy-stack"></ol>
+          </div>
+        </div>
+        <div class="sy-controls">
+          <button id="sy-num" type="button">数字入队</button>
+          <button id="sy-push" type="button">压入符号</button>
+          <button id="sy-pop" type="button">弹出栈顶</button>
+        </div>
+      </div>
+      <div id="deep-preview" class="pixel-game deep-preview" hidden><span>DIJKSTRA</span><span>STRING HASH</span><span>FINAL CHECK</span><p>III 最终检验：Dijkstra + 字符串哈希。当前为规划中，入口已定位。</p></div>
+      <div id="puzzle-hud-actions" class="puzzle-hud__actions" hidden>
+        <button id="bubble-next" type="button" hidden>进入第二组 · 10 条鱼 →</button>
+        <button id="bubble-to-code" type="button" hidden>接入程序 →</button>
+        <button id="expr-done" type="button" hidden>完成 · 返回海底 →</button>
+        <button id="sy-next" type="button" hidden>进入第二组 · 括号 →</button>
+        <button id="sy-to-code" type="button" hidden>接入程序 →</button>
+      </div>
+      <small id="puzzle-hud-feedback" role="status"></small>
+    </section>
+    <section id="code-lab" class="code-lab" role="dialog" aria-modal="true" aria-labelledby="code-lab-title" hidden>
+      <div class="code-lab__backdrop" aria-hidden="true"></div>
+      <div class="code-lab__shell">
+        <header class="code-lab__bar">
+          <div><h2 id="code-lab-title">小鱼冒泡排序</h2><span id="lab-stage-label" class="code-lab__sub">第 1 步 · 打印鱼群</span></div>
+          <div class="code-lab__meta"><span id="lab-service">正在检测编译服务…</span><button id="lab-close" type="button">返回 ×</button></div>
+        </header>
+        <div class="code-lab__body">
+          <section class="lab-world" aria-label="鱼群执行区">
+            <div class="lab-world__head"><output id="lab-progress" aria-live="polite">等待运行</output></div>
+            <div id="lab-lane" class="lab-lane" role="img" aria-label="十条按体型排列的小鱼"></div>
+            <div class="lab-readout" aria-label="执行统计">
+              <span>比较 <b id="lab-compares">0</b></span>
+              <span>交换 <b id="lab-swaps">0</b></span>
+              <span>进度 <b id="lab-pass">—</b></span>
+            </div>
+            <p id="lab-narration" class="lab-narration" aria-live="polite">第 1 步：打印鱼群。</p>
+            <div class="lab-hintbox">
+              <div class="lab-hintbox__top"><span id="lab-quest-count">任务 0 / 4</span><button id="lab-lesson-open" type="button">教学</button><button id="lab-hint" type="button">提示</button></div>
+              <ol id="lab-tasks" class="lab-tasks">
+                <li data-stage="0"><i>1</i><span>打印鱼群</span></li>
+                <li data-stage="1"><i>2</i><span>比较前两条</span></li>
+                <li data-stage="2"><i>3</i><span>一趟冒泡</span></li>
+                <li data-stage="3"><i>4</i><span>完整排序</span></li>
+              </ol>
+              <p id="lab-hint-text" hidden></p>
+              <details id="lab-prologue-fold" class="lab-answer-fold">
+                <summary>编程台提供的函数</summary>
+                <pre id="lab-prologue-code"></pre>
+              </details>
+              <details id="lab-answer-fold" class="lab-answer-fold">
+                <summary>标准答案</summary>
+                <pre id="lab-answer-code"></pre>
+                <button id="lab-answer-fill" type="button">填入编辑器</button>
+              </details>
+              <button id="lab-next" class="lab-next" type="button" hidden>下一步 →</button>
+            </div>
+          </section>
+          <section class="lab-code" aria-label="C++ 代码终端">
+            <div class="lab-code__file"><span class="lab-dot" aria-hidden="true"></span><b>main.cpp</b></div>
+            <div class="lab-editor">
+              <div id="lab-gutter" class="lab-gutter" aria-hidden="true"></div>
+              <div class="lab-editor__area">
+                <pre id="lab-highlight" class="lab-highlight" aria-hidden="true"></pre>
+                <textarea id="lab-input" class="lab-input" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="C++ 代码编辑器"></textarea>
+              </div>
+            </div>
+            <div class="lab-toolbar" role="group" aria-label="代码工具">
+              <button id="lab-run" type="button" class="lab-run">运行 ▶</button>
+              <button id="lab-reset" type="button" class="lab-reset">清空</button>
+              <button id="lab-skip" type="button" hidden>跳过动画</button>
+              <span class="lab-speed" role="group" aria-label="动画速度" hidden>
+                <button type="button" data-speed="1" aria-pressed="true">1×</button>
+                <button type="button" data-speed="2" aria-pressed="false">2×</button>
+                <button type="button" data-speed="4" aria-pressed="false">4×</button>
+              </span>
+            </div>
+            <div id="lab-console" class="lab-console" role="status" aria-live="polite">
+              <p class="lab-console__idle">运行后，这里显示输出。</p>
+            </div>
+          </section>
+        </div>
+      </div>
+      <section id="lab-lesson" class="lab-modal" role="dialog" aria-modal="true" aria-labelledby="lab-lesson-title" hidden>
+        <div class="lab-modal__card">
+          <div class="lab-modal__top"><span>SHOAL / LESSON</span><button id="lab-lesson-close" type="button">关闭 ×</button></div>
+          <div class="lab-modal__scroll">
+          <h2 id="lab-lesson-title">第 1 步 · 打印鱼群</h2>
+          <div id="lab-lesson-body"></div>
+          </div>
+          <div class="lab-modal__actions"><button id="lab-lesson-start" type="button">开始这一步</button></div>
+        </div>
+      </section>
+      <section id="lab-success" class="lab-modal" role="dialog" aria-modal="true" aria-labelledby="lab-success-title" hidden>
+        <div class="lab-modal__card lab-modal__card--success">
+          <div class="lab-modal__top"><span>SHOAL / TRIAL CLEAR</span><button id="lab-success-close" type="button">关闭 ×</button></div>
+          <div class="lab-modal__scroll">
+          <h2 id="lab-success-title">试炼完成</h2>
+          <p id="lab-success-text">你的程序让 10 条鱼按体型排好了。</p>
+          <div class="lab-success__stats"><div><b id="lab-success-compares">0</b><span>次比较</span></div><div><b id="lab-success-swaps">0</b><span>次交换</span></div></div>
+          <p id="lab-success-note" class="lab-modal__note">系统已记录这次冒泡排序。</p>
+          </div>
+          <div class="lab-modal__actions"><button id="lab-success-return" type="button">返回海底</button><button id="lab-success-replay" type="button">再看一次动画</button></div>
+        </div>
+      </section>
+    </section>
+    <section class="hero" aria-label="静海">
+      <h1>静海</h1>
+      <p>探索洞窟，完成挑战，逐步理解计算机。</p>
+    </section>
+    <section id="course-map" class="course-overlay" role="dialog" aria-modal="true" aria-labelledby="course-map-title" hidden>
+      <div class="course-overlay__backdrop" data-close-course></div>
+      <div class="course-shell">
+        <header class="course-shell__header">
+          <div><div class="course-kicker">ABYSS / LEARNING ROUTE</div><h2 id="course-map-title">计算机科学探险航图</h2><p>沿海底世界逐层探索。学科位置是教学路线，可以随课堂设计调整。</p></div>
+          <button id="close-course-map" class="course-close" type="button" aria-label="关闭课程航图">×</button>
+        </header>
+        <div class="course-shell__summary"><span id="course-summary-topics"><b>10</b> 个主题 · 3 层</span><span id="course-summary-progress"><b>3</b> 个已开放 · <b>17</b> 个规划中 · <b>13</b> 个未设计</span></div>
+        <div class="course-shell__body">
+          <nav class="course-depth-nav" aria-label="主题筛选">
+            <button type="button" class="is-current" data-depth="all" aria-pressed="true"><span>00</span><b>全部</b><small>10 个主题</small></button>
+            <button type="button" data-depth="shallow" aria-pressed="false"><span>I</span><b>基础</b><small>一次运算、一个变量</small></button>
+            <button type="button" data-depth="middle" aria-pressed="false"><span>II</span><b>结构</b><small>结构、查找、状态</small></button>
+            <button type="button" data-depth="deep" aria-pressed="false"><span>III</span><b>综合</b><small>综合求解</small></button>
+          </nav>
+          <div class="course-content"><div class="course-content__intro"><span id="depth-tag">ALL LAYERS</span><h3 id="depth-title">10 个主题 · I / II / III</h3><p id="depth-description"></p></div><div id="course-cards" class="course-cards"></div><p class="course-branches">每层会有一个综合关卡：I 和 II 待设计，III 最终检验已定为 Dijkstra + 字符串哈希。标「未设计」的主题目前没有思路，后续补齐。</p></div>
+        </div>
+        <footer class="course-shell__footer"><span>课程参考：<a href="https://www.cmpedu.com/books/book/5610950.htm" target="_blank" rel="noopener noreferrer">佛罗赞《计算机科学导论》</a>；章节内容按可操作的学习任务重新编排。</span><span>刷新页面将从第一关重新开始</span></footer>
+      </div>
+    </section>
+    <section id="lesson-modal" class="lesson-modal hologram-modal" role="dialog" aria-modal="true" aria-labelledby="lesson-title" hidden>
+      <div class="lesson-modal__bar"><div><span>MID SEA / LOGIC LAB</span><h2 id="lesson-title">卡诺图 · 中层逻辑核心</h2></div><div><span id="lesson-status" role="status">关卡进度将自动保存</span><button id="close-lesson" type="button">返回主世界 ×</button></div></div>
+      <iframe id="lesson-frame" title="卡诺图教学游戏" allow="autoplay" loading="lazy"></iframe>
+    </section>
+    <div id="course-toast" class="course-toast" role="status" aria-live="polite" hidden></div>
+    <div id="loading" role="status"><div class="loading-mark">▦</div><span>正在潜入静海</span><small>ENTERING THE QUIET</small></div>
+    <div id="error" role="alert" hidden><h2>水下场景暂时无法显示</h2><p>请使用支持 WebGL 的新版 Chrome 或 Edge，并开启浏览器图形加速。</p><button onclick="location.reload()">重新载入</button></div>
+    <noscript><div class="no-script">请开启 JavaScript 以查看水下场景。</div></noscript>
+  </main>
+  <section id="help-panel" class="help-panel" role="dialog" aria-modal="false" aria-labelledby="help-title" hidden>
+    <header class="help-panel__top"><h2 id="help-title">操作帮助</h2><button id="help-close" type="button" aria-label="关闭帮助">×</button></header>
+    <p class="help-panel__intro">点击画面开始漫游；靠近入口或闸门按 <kbd>E</kbd> 互动。</p>
+    <div class="help-panel__groups">
+      <section><h3>漫游</h3><dl>
+        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></dt><dd>游动</dd></div>
+        <div><dt><kbd>Shift</kbd></dt><dd>加速</dd></div>
+        <div><dt><kbd>空格</kbd> / <kbd>C</kbd></dt><dd>上浮 / 区域内下潜</dd></div>
+      </dl></section>
+      <section><h3>视角</h3><dl>
+        <div><dt>拖动画面</dt><dd>转向</dd></div>
+        <div><dt><kbd>V</kbd></dt><dd>第一 / 第三人称</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>镜头复位</dd></div>
+        <div><dt>滚轮 / <kbd>+</kbd><kbd>−</kbd></dt><dd>缩放</dd></div>
+      </dl></section>
+      <section><h3>交互</h3><dl>
+        <div><dt><kbd>E</kbd></dt><dd>入口、闸门、跨层下潜</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>退出漫游 / 关闭面板</dd></div>
+        <div><dt>回到 I 区</dt><dd><button id="return-reef" type="button">回到 I 区</button></dd></div>
+      </dl></section>
+      <section><h3>代码终端</h3><dl>
+        <div><dt><kbd>Tab</kbd></dt><dd>两空格缩进</dd></div>
+        <div><dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>运行程序</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>返回海底</dd></div>
+      </dl></section>
+    </div>
+    <div class="help-panel__foot"><button id="settings" type="button" aria-label="设置" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu">设置</button></div>
+    <p class="help-panel__note">关闭后可从右上角「帮助」重新打开。</p>
+  </section>
+  <div id="settings-menu" role="menu" aria-label="设置选项" hidden>
+    <button type="button" role="menuitem" aria-disabled="true" title="主页（暂未启用）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9"/></svg><span>主页</span></button>
+    <button type="button" role="menuitem" aria-disabled="true" title="暂停（暂未启用）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h3v16H7zM14 4h3v16h-3z"/></svg><span>暂停</span></button>
+    <button type="button" role="menuitem" aria-disabled="true" title="存档（暂未启用）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3h1ZM7 3v6h9V3M7 21v-8h10v8"/></svg><span>存档</span></button>
+  </div>
+</body>
+</html>

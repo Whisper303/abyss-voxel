@@ -1,0 +1,1195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>潮汐采珠 · 栈的实时模拟</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23071019'/%3E%3Ccircle cx='16' cy='13' r='7' fill='%23f6f1e3'/%3E%3Crect x='13' y='22' width='6' height='2' fill='%23e7ae6d'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --deep:#050a10;--cave:#0a1723;--panel:#081620;--line:#244052;--line2:#315a6d;
+    --text:#e8e4d8;--muted:#93a9b1;--faint:#5f7681;--gold:#e7ae6d;--gold2:#ffd98a;
+    --cyan:#67e1dc;--pearl:#f6f1e3;--ok:#9fd8b9;--bad:#e0a0a0;
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;min-height:100%;background:var(--deep);color:var(--text);font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;overflow-x:hidden}
+  #app{position:relative;min-height:100vh}
+  .bg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:62% center;filter:brightness(1.85) saturate(1.1) contrast(1.02);z-index:0}
+  .shade{position:fixed;inset:0;z-index:1;background:
+    linear-gradient(90deg,#04090f66 0%,#04090f4d 40%,#04090f33 64%,#04090fdd 100%),
+    radial-gradient(70% 60% at 30% 55%,#67e1dc10,transparent 70%)}
+  .topbar{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 22px;border-bottom:1px solid #1b3444;background:#040b11d9;backdrop-filter:blur(6px)}
+  .brand{font:500 17px/1.4 "Songti SC","Noto Serif SC",serif;letter-spacing:3px;color:#f3ecdc}
+  .brand span{display:block;font:10px Consolas,monospace;color:var(--faint);letter-spacing:2px;margin-top:3px}
+  .hud{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .chip{display:flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid #2c4a5f;background:#04121bd9;font-size:12px;color:#a9c6cf;letter-spacing:.5px;white-space:nowrap}
+  .chip b{color:var(--gold2);font-weight:500}
+  .hud-btn{padding:7px 12px;border:1px solid #3f6270;background:#0a2230;color:#c7dbe1;font-size:12px;letter-spacing:.5px;cursor:pointer}
+  .hud-btn:hover{border-color:#6ecbd6;color:#fff}
+  .stage{position:relative;z-index:2;display:grid;grid-template-columns:0.94fr 1.06fr;gap:16px;padding:16px 22px 22px;height:calc(100vh - 64px);min-height:620px}
+  .cave-view{position:relative;border:1px solid #244052;background:linear-gradient(90deg,#02070c66,#02070c1a 55%,#02070c66);overflow:hidden;min-height:520px;display:flex;flex-direction:column;gap:10px;padding:14px}
+  .cave-view::before{content:"";position:absolute;inset:0;background:radial-gradient(42% 42% at 50% 50%,#67e1dc14,transparent 72%);pointer-events:none;z-index:0}
+  .cave-view::after{content:'';position:absolute;inset:0;background:radial-gradient(70% 60% at 50% 48%,transparent 40%,#02070ccc 100%);pointer-events:none;z-index:0}
+  .sim-hud{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .oxy{display:flex;align-items:center;gap:9px;padding:7px 11px;border:1px solid #2c4a5f;background:#04121bd9;font-size:11.5px;color:#9fb9c2;letter-spacing:.5px}
+  .oxy-bar{width:132px;height:9px;border:1px solid #2f4c5c;background:#03101a;overflow:hidden}
+  .oxy-bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#67e1dc,#9fd8b9);transition:width .45s ease,background .3s}
+  .oxy.is-low .oxy-bar i{background:linear-gradient(90deg,#d98d8d,#e0a0a0)}
+  .oxy b{color:var(--gold2);font:700 14px Consolas,monospace;min-width:28px;text-align:right}
+  .phase-pill{padding:7px 12px;border:1px solid #2c4a5f;background:#04121bd9;font:11.5px Consolas,"Microsoft YaHei",monospace;color:#9fb9c2;letter-spacing:.5px}
+  .phase-pill.is-call{border-color:#3f6270;color:var(--gold2)}
+  .sim-scene{position:relative;z-index:2;flex:1;display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:10px;align-items:center;padding:2px 0;min-height:0}
+  .zone{position:relative;border:1px solid #2c4a5f;background:linear-gradient(180deg,#04121bcc,#020a12e0);box-shadow:0 12px 30px #0008;backdrop-filter:blur(3px);padding:11px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:9px}
+  .zone.chest-zone{border-color:#6d5a34;background:linear-gradient(180deg,#081a22d9,#140f07e6)}
+  .zone-label{font-size:12px;color:#c2d6dc;letter-spacing:1px;text-align:center}
+  .zone-label em{display:block;font-style:normal;font:10px Consolas,monospace;color:var(--faint);letter-spacing:.5px;margin-top:2px}
+  .stack{display:flex;flex-direction:column-reverse;gap:6px;justify-content:flex-start}
+  .slot{width:56px;height:56px;border:1px dashed #294657;border-radius:50%;display:grid;place-items:center;background:#03101a55;transition:border-color .2s}
+  .slot.has-pearl{border-color:transparent;background:transparent}
+  .stack-base{width:72px;height:5px;background:linear-gradient(90deg,#244052,#3c5c6a,#244052);border-radius:2px}
+  .pearl{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font:700 17px Consolas,monospace;color:#3d3528;border:1px solid #ffffff99;box-shadow:inset -6px -7px 0 #00000022,inset 4px 5px 0 #ffffff77,0 4px 10px #0008}
+  .pearl.is-fresh{animation:pearlIn .3s ease}
+  .p1{background:radial-gradient(circle at 32% 28%,#ffffff 0 14%,#eef8ff 40%,#b9d8e8 100%);color:#274b5c}
+  .p2{background:radial-gradient(circle at 32% 28%,#fffdf0 0 14%,#ffe7b8 42%,#d8b16e 100%);color:#5a3f16}
+  .p3{background:radial-gradient(circle at 32% 28%,#ffffff 0 14%,#e3e0ff 42%,#b7b0e0 100%);color:#3d3768}
+  .p4{background:radial-gradient(circle at 32% 28%,#fff5f5 0 14%,#ffd7d7 42%,#d99a9a 100%);color:#5e2828}
+  .p5{background:radial-gradient(circle at 32% 28%,#f6fffb 0 14%,#c9f0e2 42%,#87c5ae 100%);color:#214f3e}
+  .zone.is-pulse{animation:zonePulse .38s ease}
+  .zone.is-good{border-color:#6fa98a;animation:zonePulse .45s ease}
+  .zone.is-bad{border-color:#9a5555;animation:shake .4s ease}
+  .chest-box{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 6px 4px}
+  .chest-title{font:10px Consolas,monospace;letter-spacing:2px;color:var(--gold)}
+  .chest-slots{display:flex;gap:8px;align-items:center;justify-content:center}
+  .cslot{position:relative;width:50px;height:50px;border-radius:50%;border:1px dashed #8a6d3e;background:#0b0a06;display:grid;place-items:center;transition:border-color .2s,box-shadow .2s,transform .2s}
+  .mini-pearl{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:700 14px Consolas,monospace;opacity:.34;filter:grayscale(.55);transition:opacity .25s,filter .25s,transform .25s,box-shadow .25s}
+  .cslot.is-need{border:1px solid var(--gold);box-shadow:0 0 16px #ffd98a55}
+  .cslot.is-need .mini-pearl{opacity:1;filter:none;transform:scale(1.12);box-shadow:0 0 14px #ffd98a88}
+  .cslot.is-done{border:1px solid var(--ok)}
+  .cslot.is-done .mini-pearl{opacity:1;filter:none}
+  .cslot.is-done::after{content:'✓';position:absolute;right:-5px;top:-5px;width:18px;height:18px;border-radius:50%;background:var(--ok);color:#0d1f16;font:700 12px Consolas,monospace;display:grid;place-items:center;box-shadow:0 0 8px #000a}
+  .need-line{margin-top:2px;padding:6px 10px;border:1px solid #3a4d58;background:#04121bd9;font-size:12.5px;color:#c9dbe1;letter-spacing:.5px;text-align:center}
+  .need-line b{display:inline-block;min-width:26px;font:700 16px Consolas,monospace;color:#1b1307;background:var(--gold);border-radius:4px;padding:1px 8px;margin-left:5px}
+  .chest-hint{font-size:10.5px;color:#8a7a5c;letter-spacing:.5px;text-align:center;line-height:1.6}
+  .sim-foot{position:relative;z-index:2;display:flex;flex-direction:column;gap:6px}
+  .tide-banner{padding:8px 12px;border:1px solid #2c4a5f;border-left:3px solid var(--cyan);background:#04121be6;font-size:13px;line-height:1.6;color:#d2e2e7;min-height:37px;transition:border-color .2s,color .2s}
+  .tide-banner b{color:var(--gold2);font-weight:600}
+  .tide-banner.is-good{border-left-color:var(--ok);color:#d6efe1}
+  .tide-banner.is-bad{border-left-color:var(--bad);color:#f0d0d0}
+  .cave-caption{font:10.5px Consolas,"Microsoft YaHei",monospace;color:#7f97a0;letter-spacing:.4px;line-height:1.7}
+  .cave-caption code{color:#c9b183;font-family:Consolas,monospace}
+  .code-panel{display:flex;flex-direction:column;min-height:0;border:1px solid #244052;background:#06121bd9;backdrop-filter:blur(6px);padding:14px;gap:9px;overflow:auto}
+  .panel-head{display:flex;align-items:center;gap:10px;padding-bottom:9px;border-bottom:1px solid #1b3444}
+  .panel-head b{font:13px Consolas,monospace;color:#cfe6f2;letter-spacing:.5px}
+  .panel-head span{font-size:12px;color:var(--gold);letter-spacing:1px;margin-left:auto}
+  .panel-head .mini-btn{padding:5px 10px;border:1px solid #8a6d3e;background:#1a1408;color:var(--gold2);font-size:11.5px;letter-spacing:.5px;cursor:pointer;flex:none}
+  .task{font-size:14px;line-height:1.85;color:#d2e2e7;background:#071e2dc9;border-left:3px solid var(--cyan);padding:10px 12px}
+  .task b{color:var(--cyan);font-weight:600;margin-right:5px}
+  .task code{font:13px Consolas,monospace;color:#ffe6ad;background:#04121b;padding:1px 5px}
+  .step-card{border:1px solid #2c4a5f;background:#081c29;padding:11px 14px;font-size:13px;line-height:1.85;color:#c9dbe1}
+  .step-card h3{margin:0 0 5px;font:600 14.5px/1.5 "Microsoft YaHei",sans-serif;color:var(--gold2);letter-spacing:.5px}
+  .step-card h3 em{font-style:normal;font:10px Consolas,monospace;color:var(--faint);letter-spacing:1.5px;margin-left:8px}
+  .step-card code{font:12.5px Consolas,monospace;color:#ffe6ad;background:#04121b;padding:1px 5px}
+  .step-card ol{margin:5px 0 0;padding-left:21px}
+  .step-card li{margin:3px 0}
+  .editor{position:relative;display:grid;grid-template-columns:38px 1fr;border:1px solid #1b3444;background:#030b12;height:214px;min-height:190px}
+  .gutter{position:relative;overflow:hidden;border-right:1px solid #16293a;background:#07141f;color:#4f6b78}
+  .gutter pre{margin:0;padding:11px 7px;font:13px/22px Consolas,monospace;text-align:right}
+  .editor-area{position:relative;overflow:hidden}
+  .highlight,.code{position:absolute;inset:0;margin:0;padding:11px 13px;font:13px/22px Consolas,"Courier New",monospace;white-space:pre;tab-size:2;letter-spacing:0}
+  .highlight{color:#cfe6f2;pointer-events:none;overflow:hidden}
+  .code{background:transparent;color:transparent;caret-color:var(--gold2);border:0;outline:none;resize:none;overflow:auto;z-index:2}
+  .code::selection{background:#ffd98a44}
+  .tok-k{color:#e7ae6d}.tok-t{color:#8fd8d2}.tok-f{color:#9fc6ff}.tok-n{color:#d8b4fe}.tok-c{color:#56707c;font-style:italic}
+  .line-explain{font-size:12.5px;line-height:1.7;color:#b6cdd4;background:#04121b;border:1px solid #16293a;border-left:3px solid var(--gold);padding:8px 10px;min-height:36px}
+  .line-explain b{color:var(--gold2);font-weight:600;margin-right:8px;font-family:Consolas,monospace}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .toolbar button{padding:9px 14px;border:1px solid #3f6270;background:#0a2230;color:#c7dbe1;font-size:12.5px;letter-spacing:.5px;cursor:pointer}
+  .toolbar button:hover:not(:disabled){border-color:#6ecbd6;color:#fff}
+  .toolbar button:disabled{opacity:.4;cursor:default}
+  #run{background:var(--gold);border-color:var(--gold);color:#1b1307;font-weight:700}
+  #skip{border-color:#8a6d3e;color:var(--gold2);background:#1a1408}
+  details{border-top:1px solid #16293a;padding-top:9px}
+  summary{cursor:pointer;font-size:12.5px;color:#b6cdd4;list-style:none;padding:2px 0}
+  summary::-webkit-details-marker{display:none}
+  summary::before{content:'▸ ';color:#5f93a5}
+  details[open] summary::before{content:'▾ '}
+  details pre{margin:8px 0 0;padding:10px 11px;max-height:190px;overflow:auto;background:#030b12;border:1px solid #16293a;color:#c4dce5;font:11.5px/1.7 Consolas,monospace;white-space:pre}
+  .manual{font-size:12.5px;line-height:1.8;color:#b6cdd4;margin-top:8px}
+  .manual table{width:100%;border-collapse:collapse;margin:6px 0 9px;font-size:12px}
+  .manual th,.manual td{border:1px solid #1f3b4c;padding:6px 8px;text-align:left}
+  .manual th{color:#8fb6c4;font-weight:500;background:#0a2130}
+  .manual td code{font:12px Consolas,monospace;color:#ffe6ad}
+  .manual p{margin:6px 0 0;color:#9fbac4}
+  .manual b{color:var(--gold2);font-weight:500}
+  .fill{margin-top:7px;padding:6px 10px;border:1px solid #8a6d3e;background:#1a1408;color:var(--gold2);font-size:11.5px;cursor:pointer}
+  .fill:hover{border-color:var(--gold);background:#241b0a}
+  .console{flex:1;min-height:64px;max-height:150px;overflow:auto;background:#030b12;border:1px solid #16293a;padding:9px 11px;font:11.5px/1.7 Consolas,"Microsoft YaHei",monospace;color:#9fb9c2;white-space:pre-wrap}
+  .console .ok{color:var(--ok)}.console .err{color:var(--bad)}.console .meta{color:#5f7681}
+  .modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#02070bd9;backdrop-filter:blur(3px)}
+  .modal[hidden]{display:none}
+  .panel{width:600px;max-width:92vw;max-height:90vh;overflow:auto;background:#081b28;border:1px solid #3f6b7e;box-shadow:0 30px 80px #000b;padding:26px 28px}
+  .panel .kick{font:11px Consolas,monospace;letter-spacing:3px;color:var(--cyan)}
+  .panel h2{margin:9px 0 8px;font:500 27px/1.3 "Songti SC",serif;letter-spacing:4px;color:#f3ecdc}
+  .panel p{margin:0;color:#c0d2d8;font-size:14px;line-height:1.9}
+  .panel ul{margin:15px 0 0;padding-left:20px;color:#c0d2d8;font-size:13.5px;line-height:2}
+  .panel ul b{color:var(--gold2);font-weight:600}
+  .panel code{font:12.5px Consolas,monospace;color:#ffe6ad;background:#04121b;padding:1px 5px}
+  .panel .btnrow{display:flex;gap:9px;margin-top:20px}
+  .panel .btnrow button{flex:1;padding:11px 13px;border:1px solid #8a6d3e;background:#0a2230;color:#d9c9a5;font-size:13px;letter-spacing:1px;cursor:pointer}
+  .panel .btnrow button.primary{background:var(--gold);color:#1b1307;border-color:var(--gold);font-weight:700}
+  .manual-panel{width:740px}
+  .manual-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .manual-close{border:0;background:none;color:#9fb9c2;font-size:26px;line-height:1;cursor:pointer;padding:0 4px}
+  .manual-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 14px;border-bottom:1px solid #1b3444;padding-bottom:12px}
+  .manual-tabs button{padding:8px 14px;border:1px solid #2c4a5f;background:#081722;color:#9fb9c2;font-size:13px;letter-spacing:.5px;cursor:pointer}
+  .manual-tabs button.is-active{border-color:var(--gold);color:#1b1307;background:var(--gold);font-weight:700}
+  .manual-body{font-size:13.5px;line-height:1.9;color:#c9dbe1}
+  .manual-body h3{margin:18px 0 5px;font:600 16px/1.5 "Microsoft YaHei",sans-serif;color:var(--gold2);letter-spacing:.5px}
+  .manual-body h3:first-child{margin-top:0}
+  .manual-body p{margin:4px 0 0;color:#c0d2d8;font-size:13.5px;line-height:1.9}
+  .manual-body code{font:12.5px Consolas,monospace;color:#ffe6ad;background:#04121b;padding:1px 5px}
+  .manual-body pre{margin:8px 0 0;padding:10px 12px;background:#030b12;border:1px solid #16293a;color:#c4dce5;font:12.5px/1.75 Consolas,monospace;white-space:pre;overflow:auto}
+  .manual-body ol,.manual-body ul{margin:8px 0 0;padding-left:22px;color:#c0d2d8}
+  .manual-body li{margin:4px 0;line-height:1.85}
+  .manual-body table{width:100%;border-collapse:collapse;margin:10px 0 12px;font-size:13px}
+  .manual-body th,.manual-body td{border:1px solid #1f3b4c;padding:7px 9px;text-align:left;vertical-align:top}
+  .manual-body th{color:#8fb6c4;font-weight:500;background:#0a2130}
+  .manual-body .hint-card{display:flex;gap:12px;align-items:flex-start;border:1px solid #2c4a5f;background:#071b28;padding:11px 13px;margin:9px 0}
+  .manual-body .hint-no{display:grid;place-items:center;flex:none;width:24px;height:24px;border:1px solid var(--gold);color:var(--gold2);font:12px Consolas,monospace}
+  .manual-body .hint-card b{display:block;font-size:12px;letter-spacing:1.5px;color:var(--gold);font-weight:500;margin-bottom:2px}
+  .manual-body .hint-card p{margin:0;font-size:13.5px;line-height:1.8;color:#d6e4e8}
+  .manual-body .note{color:#8fb0bd;font-size:12.5px;line-height:1.8;margin:4px 0 10px}
+  @keyframes pearlIn{from{transform:translateY(-16px) scale(.6);opacity:0}to{transform:none;opacity:1}}
+  @keyframes zonePulse{0%{box-shadow:0 0 0 0 #ffd98a66,0 12px 30px #0008}100%{box-shadow:0 0 0 14px #ffd98a00,0 12px 30px #0008}}
+  @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+  @media(max-width:960px){
+    .stage{grid-template-columns:1fr;height:auto;min-height:0}
+    .cave-view{min-height:600px}
+    .code-panel{min-height:560px}
+    .brand span{display:none}
+  }
+  @media(max-width:520px){
+    .sim-scene{grid-template-columns:1fr;}
+    .cave-view{min-height:0}
+    .stack{flex-direction:row;flex-wrap:wrap;justify-content:center}
+    .sim-scene .zone{padding:10px 8px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <img class="bg" src="./cave-bg.png" alt="珍珠洞窟背景">
+  <div class="shade"></div>
+
+  <header class="topbar">
+    <div class="brand">潮汐采珠 <span>TIDAL PEARL · STACK SIMULATION / 01</span></div>
+    <div class="hud">
+      <span class="chip">潮汐 <b id="tide-count">0 / 8</b></span>
+      <span class="chip">氧气 <b id="oxy-count">100</b></span>
+      <span class="chip">宝箱 <b id="chest-count">0 / 3</b></span>
+      <button class="hud-btn" id="manual-open" type="button">教学手册</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="cave-view" aria-label="潮汐采珠模拟">
+      <div class="sim-hud">
+        <div class="oxy" id="oxy-box"><span>氧气</span><div class="oxy-bar"><i id="oxy-fill"></i></div><b id="oxy-num">100</b></div>
+        <div class="phase-pill" id="phase-pill">待运行</div>
+      </div>
+
+      <div class="sim-scene">
+        <div class="zone" id="well-zone">
+          <div class="zone-label">珍珠井<em>WELL · 容量 5 · 后进先出</em></div>
+          <div class="stack" id="well-stack" aria-label="珍珠井"></div>
+          <div class="stack-base"></div>
+        </div>
+
+        <div class="zone chest-zone" id="chest-zone">
+          <div class="chest-box">
+            <div class="chest-title">CHEST · 需求序列</div>
+            <div class="chest-slots" id="chest-slots" aria-label="宝箱需求序列"></div>
+            <div class="need-line" id="need-label">宝箱现在要 <b>1</b></div>
+            <div class="chest-hint">按从左到右的顺序交货<br>交错会打印 REJECT</div>
+          </div>
+        </div>
+
+        <div class="zone" id="aux-zone">
+          <div class="zone-label">辅助栈<em>AUX · 容量 3 · 临时靠岸</em></div>
+          <div class="stack" id="aux-stack" aria-label="辅助栈"></div>
+          <div class="stack-base"></div>
+        </div>
+      </div>
+
+      <div class="sim-foot">
+        <div class="tide-banner" id="tide-banner">等待运行：点「运行 ▶」编译并开始 8 个潮汐。</div>
+        <div class="cave-caption">每个潮汐：先涌来一颗珍珠 → 再调用一次你的 <code>update()</code> → 氧气 -5。<br>井满溢出：珍珠丢失，氧气额外 -20。交错珍珠：REJECT，氧气 -15。</div>
+      </div>
+    </section>
+
+    <section class="code-panel" aria-label="代码终端">
+      <div class="panel-head"><b>update.cpp</b><span>每个潮汐调用一次 update()</span><button id="panel-manual" class="mini-btn" type="button">教学</button></div>
+      <div class="task" id="task"></div>
+      <div class="step-card" id="step-card"></div>
+      <div class="editor">
+        <div class="gutter"><pre id="gutter"></pre></div>
+        <div class="editor-area">
+          <pre class="highlight" id="highlight" aria-hidden="true"></pre>
+          <textarea class="code" id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="C++ 代码编辑器"></textarea>
+        </div>
+      </div>
+      <div class="line-explain" id="line-explain"></div>
+      <div class="toolbar">
+        <button id="run" type="button">运行 ▶</button>
+        <button id="skip" type="button" hidden>跳过动画 ⏭</button>
+        <button id="reset" type="button">重置</button>
+        <button id="hint" type="button">提示</button>
+      </div>
+      <div class="console" id="console" role="status" aria-live="polite"><span class="meta">运行后，这里显示编译与模拟结果。</span></div>
+      <details id="answer-fold">
+        <summary>参考策略（不是唯一解：能集齐 1、4、2、不溢出且氧气撑得住的 update() 都算通过）</summary>
+        <pre id="answer-code"></pre>
+        <button class="fill" id="fill-answer" type="button">填入编辑器</button>
+      </details>
+      <details id="prologue-fold">
+        <summary>游戏提供的函数（自定义函数，不是你写的）</summary>
+        <div class="manual"></div>
+        <pre id="prologue-code"></pre>
+      </details>
+    </section>
+  </main>
+
+  <div class="modal" id="intro" hidden>
+    <div class="panel">
+      <div class="kick">TIDAL PEARL / HOW TO PLAY</div>
+      <h2>潮汐采珠</h2>
+      <p>左边是一口被潮汐灌满的珍珠井，右边你写的不是完整程序，而是每个潮汐会被游戏调用一次的 C++ 函数 <code>update()</code>。</p>
+      <ul>
+        <li><b>一个潮汐</b>：先涌来一颗珍珠到井顶 → 游戏调用一次你的 <code>update()</code> → 氧气 -5。</li>
+        <li><b>你的目标</b>：让宝箱按顺序收到 <b>1、4、2</b> 三颗珍珠；一共只有 8 个潮汐。</li>
+        <li><b>珍珠井容量 5</b>：井满时再涌来珍珠会<b>溢出</b>，珍珠丢失并额外扣 20 氧气。</li>
+        <li><b>辅助栈容量 3</b>：井快满时可以把井顶挪到这里；它同样只能动最上面一颗。</li>
+        <li><b>不要乱交货</b>：<code>chest_give</code> 只收当前正好需要的那颗；交错会 REJECT 并扣 15 氧气。</li>
+        <li><b>不要写 main</b>：涨潮、发牌、氧气和胜负判定都由游戏模拟器负责；你只调用 <code>well_top / well_pop / well_push / aux_* / chest_need / chest_give</code> 这些游戏提供的自定义函数。</li>
+      </ul>
+      <p style="margin-top:14px;color:#8fb0bd;font-size:12.5px">先运行一次观察模拟，再改 update() 重跑。点代码某一行，下方会解释这一行；手册里有完整规则、函数表和四级提示。</p>
+      <div class="btnrow">
+        <button id="intro-manual" type="button">打开教学手册</button>
+        <button id="intro-start" class="primary" type="button">知道了，开始</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="manual" hidden>
+    <div class="panel manual-panel">
+      <div class="manual-top">
+        <div><div class="kick">FIELD MANUAL</div><h2>教学手册</h2></div>
+        <button class="manual-close" id="manual-close" type="button" aria-label="关闭教学手册">×</button>
+      </div>
+      <div class="manual-tabs" role="tablist" aria-label="教学手册目录">
+        <button type="button" data-tab="play" class="is-active">玩法</button>
+        <button type="button" data-tab="funcs">函数手册</button>
+        <button type="button" data-tab="hints">提示</button>
+      </div>
+      <div class="manual-body" id="manual-body"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="result" hidden>
+    <div class="panel">
+      <div class="kick" id="result-kick"></div>
+      <h2 id="result-title"></h2>
+      <p id="result-text"></p>
+      <ul id="result-list"></ul>
+      <div class="btnrow">
+        <button id="result-manual" type="button">打开教学手册</button>
+        <button id="result-close" class="primary" type="button">改代码再试</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ===== 模拟器（会拼在你的 update() 前面一起交给 g++） =====
+  const PROLOGUE = [
+    '#include <iostream>',
+    '#include <cstdlib>',
+    'using namespace std;',
+    '',
+    '// ===== 游戏模拟器（不是你要写的部分） =====',
+    'static const int WELL_CAP = 5;',
+    'static const int AUX_CAP = 3;',
+    'static const int TARGET[3] = {1, 4, 2};                  // 宝箱按顺序要的珍珠',
+    'static const int TARGET_LEN = 3;',
+    'static const int ARRIVALS[8] = {3, 4, 2, 1, 3, 1, 4, 2}; // 每个潮汐涌来的珍珠',
+    'static const int TOTAL_TICKS = 8;',
+    'static const int OXY_START = 100;',
+    'static const int OXY_TICK = 5;       // 每个潮汐正常消耗',
+    'static const int OXY_OVERFLOW = 20;  // 井满溢出时额外扣',
+    'static const int OXY_REJECT = 15;    // 交错珍珠（被宝箱拒绝）时扣',
+    '',
+    'static int well[WELL_CAP], wellTop = 0;',
+    'static int aux[AUX_CAP], auxTop = 0;',
+    'static int chestIndex = 0;',
+    'static int oxygen = OXY_START;',
+    'static int curTick = 0;',
+    '',
+    '// 你要实现这个函数：每个潮汐被调用一次',
+    'void update();',
+    '',
+    '// ----- 珍珠井（容量 5） -----',
+    'int well_size() { return wellTop; }',
+    'int well_top() { return wellTop > 0 ? well[wellTop - 1] : -1; }',
+    'int well_pop() {',
+    '  if (wellTop <= 0) { cout << "ABYSS_EMPTY well" << endl; exit(3); }',
+    '  int v = well[--wellTop];',
+    '  cout << "POP well " << v << endl;',
+    '  return v;',
+    '}',
+    'void well_push(int v) {',
+    '  if (wellTop >= WELL_CAP) { cout << "ABYSS_FULL well" << endl; exit(4); }',
+    '  well[wellTop++] = v;',
+    '  cout << "PUSH well " << v << endl;',
+    '}',
+    '',
+    '// ----- 辅助栈（容量 3） -----',
+    'int aux_size() { return auxTop; }',
+    'int aux_top() { return auxTop > 0 ? aux[auxTop - 1] : -1; }',
+    'int aux_pop() {',
+    '  if (auxTop <= 0) { cout << "ABYSS_EMPTY aux" << endl; exit(3); }',
+    '  int v = aux[--auxTop];',
+    '  cout << "POP aux " << v << endl;',
+    '  return v;',
+    '}',
+    'void aux_push(int v) {',
+    '  if (auxTop >= AUX_CAP) { cout << "ABYSS_FULL aux" << endl; exit(4); }',
+    '  aux[auxTop++] = v;',
+    '  cout << "PUSH aux " << v << endl;',
+    '}',
+    '',
+    '// ----- 宝箱 -----',
+    'int chest_need() { return chestIndex < TARGET_LEN ? TARGET[chestIndex] : -1; }',
+    'void chest_give(int v) {',
+    '  if (chestIndex < TARGET_LEN && v == TARGET[chestIndex]) {',
+    '    chestIndex++;',
+    '    cout << "GIVE " << v << endl;',
+    '  } else {',
+    '    oxygen -= OXY_REJECT;',
+    '    cout << "REJECT " << v << endl;',
+    '  }',
+    '}',
+    '',
+    'int tide() { return curTick; }',
+    'int total_tides() { return TOTAL_TICKS; }',
+    '',
+    '// ===== 潮汐循环（游戏模拟器的 main） =====',
+    'int main() {',
+    '  for (int t = 0; t < TOTAL_TICKS; t++) {',
+    '    curTick = t;',
+    '    cout << "TIDE " << t << endl;',
+    '    int v = ARRIVALS[t];',
+    '    if (wellTop >= WELL_CAP) {',
+    '      cout << "OVERFLOW " << v << endl;',
+    '      oxygen -= OXY_OVERFLOW;',
+    '    } else {',
+    '      well[wellTop++] = v;',
+    '      cout << "ARRIVE " << v << endl;',
+    '    }',
+    '    cout << "CALL " << t << endl;',
+    '    update();',
+    '    if (chestIndex >= TARGET_LEN) { cout << "WIN " << t << " " << oxygen << endl; return 0; }',
+    '    oxygen -= OXY_TICK;',
+    '    cout << "OXY " << oxygen << endl;',
+    '    if (oxygen <= 0) { cout << "LOSE oxygen " << t << endl; return 0; }',
+    '  }',
+    '  cout << "LOSE time " << TOTAL_TICKS << " " << oxygen << endl;',
+    '  return 0;',
+    '}',
+  ].join('\n');
+
+  const TARGET = [1, 4, 2];
+  const WELL_CAP = 5;
+  const AUX_CAP = 3;
+  const TOTAL_TIDES = 8;
+  const OXY_START = 100;
+  const OXY_OVERFLOW = 20;
+  const OXY_REJECT = 15;
+  const STACK_NAMES = { well: '珍珠井', aux: '辅助栈' };
+
+  const STARTER = [
+    'void update() {',
+    '  // 每个潮汐，游戏会调用一次这里',
+    '  // 现在只处理了「井顶正好是宝箱要的」；井满溢出还没防住',
+    '  if (well_size() > 0 && well_top() == chest_need()) {',
+    '    chest_give(well_pop());',
+    '  }',
+    '}',
+  ].join('\n');
+
+  const ANSWER = [
+    'void update() {',
+    '  // 1) 井顶正好是宝箱要的：取出来交给宝箱，本潮汐结束',
+    '  if (well_size() > 0 && well_top() == chest_need()) {',
+    '    chest_give(well_pop());',
+    '    return;',
+    '  }',
+    '  // 2) 辅助栈顶正好是宝箱要的：从辅助栈取出来交给宝箱',
+    '  if (aux_size() > 0 && aux_top() == chest_need()) {',
+    '    chest_give(aux_pop());',
+    '    return;',
+    '  }',
+    '  // 3) 井快满了：把井顶挪到辅助栈，给后面的珍珠腾位置',
+    '  if (well_size() >= 4 && aux_size() < 3) {',
+    '    aux_push(well_pop());',
+    '  }',
+    '}',
+  ].join('\n');
+
+  const TASK_HTML = '<b>目标</b>写 <code>update()</code>，让宝箱按顺序收到 <b>1、4、2</b>；撑过 8 个潮汐，别让珍珠井溢出。每个潮汐先涌来一颗珍珠，再调用一次你的 <code>update()</code>。交错珍珠会被拒收（REJECT）并扣 15 氧气，所以别乱交。';
+
+  const CARD_HTML =
+    '<h3>这个模式和上一关不一样<em>TICK LOOP</em></h3>' +
+    '<p>你不用写 <code>main()</code>。游戏已经写好了潮汐循环，每个潮汐调用一次你的 <code>update()</code>；你要写的是<b>每一回合的判断规则</b>。</p>' +
+    '<ol>' +
+    '<li>先在脑子里跑一遍初始代码：它只交货，不腾位置——第 6 个潮汐结束时井满，第 7 个潮汐开始溢出。</li>' +
+    '<li>井顶、辅助栈顶都只能动最上面一颗；<code>well_top()</code> 只是看，<code>well_pop()</code> 才是取走。</li>' +
+    '<li>宝箱要什么用 <code>chest_need()</code> 查；只有编号一样时 <code>chest_give()</code> 才收，交错会 REJECT 并扣 15 氧气。</li>' +
+    '</ol>';
+
+  const INTRO_HTML =
+    '<h3>1. 你写的不是 main，而是 update()</h3>' +
+    '<p>右边你写的 <code>update()</code> 是一个「每个潮汐都会被游戏调用一次」的函数。游戏的模拟器（已经写好的 <code>main</code>）负责涨潮、把珍珠推进井里、结算氧气、检查宝箱；你只负责在每个潮汐里写「看到什么情况，做什么操作」。</p>' +
+    '<h3>2. 一个潮汐里发生什么</h3>' +
+    '<ol>' +
+    '<li><b>涨潮</b>：模拟器把下一颗珍珠推进珍珠井顶（井容量 5）。如果井已经满了，这颗珍珠<b>溢出丢失</b>，并额外扣 20 氧气。</li>' +
+    '<li><b>调用 update()</b>：模拟器调用你的 <code>update()</code> 一次。你可以查看井顶、辅助栈顶、宝箱要什么，然后 pop / push / chest_give。</li>' +
+    '<li><b>结算</b>：如果宝箱已经按顺序收到 1、4、2，立刻胜利；否则氧气 -5，进入下一个潮汐。</li>' +
+    '<li><b>交错</b>：交给宝箱的编号不是它当前要的，会被拒收（REJECT）并立刻扣 15 氧气。所以不要用“全都试一遍”的办法。</li>' +
+    '</ol>' +
+    '<p>一共 8 个潮汐；氧气降到 0，或 8 个潮汐结束还没集齐，就失败。</p>' +
+    '<h3>3. 这一局的数据</h3>' +
+    '<pre>潮汐 1..8 涌来的珍珠：3, 4, 2, 1, 3, 1, 4, 2\n宝箱按顺序要：1, 4, 2\n珍珠井容量：5        辅助栈容量：3\n初始氧气：100        每潮汐 -5        溢出额外 -20        交错 -15</pre>' +
+    '<p>每次运行，潮汐顺序都是固定的：先看动画观察发生了什么，再改 <code>update()</code> 里的策略，再运行。目标是让宝箱收到 1、4、2，同时别让井溢出。</p>' +
+    '<h3>4. 卡住了怎么办</h3>' +
+    '<p>代码区下面有四级提示（概念 → 语法 → 代码形状 → 具体）和参考策略；点代码某一行，下面会解释这一行。左边行号对应 g++ 报错的行号。</p>';
+
+  const FUNCS_HTML = [
+    '<h3>游戏提供的函数（自定义函数，不是你写的）</h3>',
+    '<p>下面这些函数都写在模拟器的 <code>main</code> 前面，是游戏预先写好的普通 C++ 函数；编译器不认识「珍珠」和「井」，它只是把这些函数和你的 <code>update()</code> 一起编译。C++ 标准库里也没有 <code>well_pop()</code> 这样的全局函数。</p>',
+    '<table>',
+    '<thead><tr><th>函数</th><th>作用</th><th>返回</th><th>例子</th></tr></thead>',
+    '<tbody>',
+    '<tr><td><code>well_size()</code></td><td>珍珠井里现在有几颗</td><td>int（0~5）</td><td><code>well_size() &gt; 0</code></td></tr>',
+    '<tr><td><code>well_top()</code></td><td>看井顶珍珠的编号（不取走）</td><td>int；空井返回 -1</td><td><code>well_top() == chest_need()</code></td></tr>',
+    '<tr><td><code>well_pop()</code></td><td>从井顶取走一颗并返回编号</td><td>int；空井会报错退出</td><td><code>int v = well_pop();</code></td></tr>',
+    '<tr><td><code>well_push(x)</code></td><td>把编号 x 放到井顶</td><td>无；井满会报错退出</td><td><code>well_push(3);</code></td></tr>',
+    '<tr><td><code>aux_size()</code> / <code>aux_top()</code></td><td>辅助栈（容量 3）的数量 / 栈顶</td><td>int；空栈 top 返回 -1</td><td><code>aux_size() &gt; 0</code></td></tr>',
+    '<tr><td><code>aux_pop()</code> / <code>aux_push(x)</code></td><td>从辅助栈顶取走 / 放入一颗</td><td>int / 无；空或满会报错退出</td><td><code>aux_push(well_pop());</code></td></tr>',
+    '<tr><td><code>chest_need()</code></td><td>宝箱当前要的下一颗编号</td><td>int；全部收齐返回 -1</td><td><code>well_top() == chest_need()</code></td></tr>',
+    '<tr><td><code>chest_give(v)</code></td><td>把编号 v 交给宝箱；只有正好是当前需要的才收下</td><td>无；交错会打印 REJECT 并扣 15 氧气</td><td><code>chest_give(well_pop());</code></td></tr>',
+    '<tr><td><code>tide()</code> / <code>total_tides()</code></td><td>当前潮汐编号（从 0 开始）/ 总潮汐数</td><td>int</td><td><code>if (tide() == 0)</code></td></tr>',
+    '</tbody>',
+    '</table>',
+    '<h3>pop 和 chest_give 的分工</h3>',
+    '<p><code>chest_give(well_pop())</code> 先执行括号里的 <code>well_pop()</code>：从井顶取出一颗并返回它的编号；再把编号传给 <code>chest_give</code>。所以动画里会先看到珍珠离开井，再看到宝箱收下。反过来写 <code>well_pop(chest_give(...))</code> 参数对不上，编译器会报错。</p>',
+    '<h3>参考策略用到的判断和调用</h3>',
+    '<pre>well_top() == chest_need()           // 井顶正好是宝箱当前要的',
+    'chest_give(well_pop());              // 取出井顶，交给宝箱',
+    'aux_top() == chest_need()            // 辅助栈顶正好是宝箱当前要的',
+    'chest_give(aux_pop());               // 从辅助栈取出，交给宝箱',
+    'well_size() &gt;= 4 &amp;&amp; aux_size() &lt; 3   // 井快满了，且辅助栈还有空位',
+    'aux_push(well_pop());                // 把井顶挪到辅助栈顶</pre>',
+    '<h3>完整源码</h3>',
+    '<p>下面是游戏在 g++ 编译前拼在你代码前面的模拟器源码。它不含你的 <code>update()</code>；你的 <code>update()</code> 接在最后，和它一起编译链接。</p>',
+    '<pre id="manual-prologue"></pre>',
+  ].join('\n');
+
+  const HINTS = [
+    ['概念', '你每回合只能动「井顶」或「辅助栈顶」。先判断井顶是不是宝箱要的；再看辅助栈顶是不是；最后才考虑「井快满了，要把井顶挪走」。'],
+    ['语法', '多个条件用 && 连接；if (条件) { ... } 后面可以写 return; 让本次 update() 立刻结束。例如 if (well_size() > 0 && well_top() == chest_need())。'],
+    ['代码形状', '按顺序写三个 if：① 井顶正好是宝箱要的 → chest_give(well_pop()); return; ② 辅助栈顶正好是 → chest_give(aux_pop()); return; ③ 井快满了（well_size() >= 4）且辅助栈有空位（aux_size() < 3）→ aux_push(well_pop());。'],
+    ['具体', '第三段可以写成 if (well_size() >= 4 && aux_size() < 3) { aux_push(well_pop()); }。先把前两段写对，运行看第 5、6 个潮汐会不会溢出。完整参考在「参考策略」。'],
+  ];
+  const HINT_LABELS = ['概念', '语法', '代码形状', '具体'];
+
+  const $ = (sel) => document.querySelector(sel);
+  const codeEl = $('#code');
+  const highlightEl = $('#highlight');
+  const gutterEl = document.querySelector('#gutter');
+  const lineExplain = $('#line-explain');
+  const consoleEl = $('#console');
+  const runBtn = $('#run');
+  const skipBtn = $('#skip');
+  const resetBtn = $('#reset');
+  const hintBtn = $('#hint');
+  const wellEl = $('#well-stack');
+  const auxEl = $('#aux-stack');
+  const chestSlotsEl = $('#chest-slots');
+  const needLabelEl = $('#need-label');
+  const bannerEl = $('#tide-banner');
+  const phaseEl = $('#phase-pill');
+  const oxyBox = $('#oxy-box');
+  const oxyFill = $('#oxy-fill');
+  const oxyNum = $('#oxy-num');
+  const tideCount = $('#tide-count');
+  const oxyCount = $('#oxy-count');
+  const chestCount = $('#chest-count');
+  const answerCode = $('#answer-code');
+  const introEl = $('#intro');
+  const manualEl = $('#manual');
+  const manualBody = $('#manual-body');
+  const resultEl = $('#result');
+
+  const sim = { well: [], aux: [], chest: 0, oxygen: OXY_START, tick: -1, overflow: 0, rejects: 0, result: null };
+  let manualTab = 'play';
+  let busy = false;
+  let replayActive = false;
+  let replayQueue = [];
+  let replayPos = 0;
+  let replayTimer = 0;
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  }
+
+  // ===== 编辑器 =====
+  function highlightLine(line){
+    let out = '', i = 0;
+    while (i < line.length){
+      const ch = line[i];
+      if (ch === '/' && line[i+1] === '/'){
+        out += '<span class="tok-c">' + escapeHtml(line.slice(i)) + '</span>';
+        break;
+      }
+      if (/[A-Za-z_]/.test(ch)){
+        const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(line.slice(i));
+        const word = m[0];
+        let cls = '';
+        if (/^(for|while|if|else|return)$/.test(word)) cls = 'tok-k';
+        else if (/^(int|void|bool|char)$/.test(word)) cls = 'tok-t';
+        else if (/^(well_size|well_top|well_pop|well_push|aux_size|aux_top|aux_pop|aux_push|chest_need|chest_give|tide|total_tides|update)$/.test(word)) cls = 'tok-f';
+        out += cls ? '<span class="' + cls + '">' + escapeHtml(word) + '</span>' : escapeHtml(word);
+        i += word.length;
+        continue;
+      }
+      if (/[0-9]/.test(ch)){
+        const m = /^[0-9]+/.exec(line.slice(i));
+        out += '<span class="tok-n">' + m[0] + '</span>';
+        i += m[0].length;
+        continue;
+      }
+      out += escapeHtml(ch);
+      i++;
+    }
+    return out;
+  }
+
+  function renderEditor(){
+    const lines = codeEl.value.split('\n');
+    highlightEl.innerHTML = lines.map(highlightLine).join('\n') + '\n';
+    gutterEl.textContent = lines.map((_, i) => i + 1).join('\n');
+    syncScroll();
+    updateLineExplain();
+  }
+
+  function syncScroll(){
+    highlightEl.scrollTop = codeEl.scrollTop;
+    highlightEl.scrollLeft = codeEl.scrollLeft;
+    gutterEl.style.transform = 'translateY(' + (-codeEl.scrollTop) + 'px)';
+  }
+
+  function lineExplanation(line){
+    const t = line.trim();
+    if (!t) return '空行：不影响程序。';
+    if (t.startsWith('//')) return '注释：// 后面的内容不会执行，只是写给人看的。';
+    if (/^void\s+update\s*\(\s*\)/.test(t)) return '你要实现的函数：每个潮汐，游戏的模拟器都会调用它一次；这个模式不需要写 main。';
+    if (/^int\s+main\s*\(/.test(t)) return '这个模式不需要你写 main：模拟器已经有一个 main，重复定义 g++ 会报错。';
+    if (/well_top\s*\(\s*\)\s*==\s*chest_need\s*\(\s*\)/.test(t)) return '比较井顶珍珠的编号和宝箱当前要的编号：相等说明井顶正好是宝箱要的那颗。';
+    if (/aux_top\s*\(\s*\)\s*==\s*chest_need\s*\(\s*\)/.test(t)) return '比较辅助栈顶珍珠的编号和宝箱当前要的编号。';
+    if (/chest_give\s*\(\s*well_pop\s*\(\s*\)\s*\)/.test(t)) return '先从井顶 pop 取出（珍珠离开井），再交给宝箱 chest_give；顺序不能反。';
+    if (/chest_give\s*\(\s*aux_pop\s*\(\s*\)\s*\)/.test(t)) return '从辅助栈顶取出，交给宝箱；辅助栈顶正好是宝箱要的时使用。';
+    if (/aux_push\s*\(\s*well_pop\s*\(\s*\)\s*\)/.test(t)) return '把井顶的珍珠挪到辅助栈顶：井里腾出位置，防止下一个潮汐溢出。';
+    if (/well_push\s*\(\s*aux_pop\s*\(\s*\)\s*\)/.test(t)) return '把辅助栈顶挪回井顶（参考策略没用到，但你可以用）。';
+    if (/^if\s*\(/.test(t)) return 'if 条件判断：括号里的条件为真，才执行后面花括号里的代码。多个条件可以用 &&（都成立）或 ||（任一成立）。';
+    if (/^else\b/.test(t)) return 'else：上面的 if 条件不成立时，执行这里。';
+    if (/^while\s*\(/.test(t)) return 'while 循环：条件为真就重复执行花括号里的代码。注意别写停不下来的循环。';
+    if (/^return\s*;/.test(t)) return 'return; 立刻结束这一次 update()，后面的代码本潮汐不再执行。';
+    if (/^\{/.test(t)) return '{ 表示代码块开始。';
+    if (t === '}') return '} 表示代码块结束。';
+    if (/^(chest_give|well_pop|well_push|aux_pop|aux_push|well_top|well_size|aux_top|aux_size|chest_need)\s*\(/.test(t) && !/;\s*$/.test(t)) return '这一行末尾少了分号 ;。';
+    if (/^take\s*\(/.test(t)) return '这关取珍珠的函数叫 well_pop()，不是 take()。';
+    if (/^put\s*\(/.test(t)) return '这关放珍珠的函数叫 well_push(x) / aux_push(x)，不是 put()。';
+    return '这一行会按 C++ 语法执行。';
+  }
+
+  function updateLineExplain(){
+    const pos = codeEl.selectionStart || 0;
+    const lines = codeEl.value.split('\n');
+    const n = Math.min(lines.length, Math.max(1, codeEl.value.slice(0, pos).split('\n').length));
+    lineExplain.innerHTML = '<b>第 ' + n + ' 行</b>' + escapeHtml(lineExplanation(lines[n-1] || ''));
+  }
+
+  // ===== 控制台 / 提示条 =====
+  function setConsole(text, cls){
+    consoleEl.innerHTML = '';
+    const span = document.createElement('span');
+    if (cls) span.className = cls;
+    span.textContent = text;
+    consoleEl.append(span);
+  }
+
+  function appendConsole(text, cls){
+    const span = document.createElement('span');
+    if (cls) span.className = cls;
+    span.textContent = text;
+    consoleEl.append(span);
+    consoleEl.scrollTop = consoleEl.scrollHeight;
+  }
+
+  function setBanner(html, cls){
+    bannerEl.className = 'tide-banner' + (cls ? ' ' + cls : '');
+    bannerEl.innerHTML = html;
+  }
+
+  function setPhase(text, call){
+    phaseEl.textContent = text;
+    phaseEl.classList.toggle('is-call', !!call);
+  }
+
+  function pulse(el, cls, ms){
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), ms || 480);
+  }
+
+  // ===== 场景渲染 =====
+  function renderStack(el, arr, cap, freshTop){
+    el.innerHTML = '';
+    for (let i = 0; i < cap; i++){
+      const slot = document.createElement('div');
+      slot.className = 'slot' + (i < arr.length ? ' has-pearl' : '');
+      if (i < arr.length){
+        const p = document.createElement('span');
+        p.className = 'pearl p' + arr[i] + (freshTop && i === arr.length - 1 ? ' is-fresh' : '');
+        p.textContent = arr[i];
+        p.setAttribute('aria-label', '珍珠 ' + arr[i]);
+        slot.append(p);
+      }
+      el.append(slot);
+    }
+  }
+
+  function renderChest(){
+    chestSlotsEl.innerHTML = TARGET.map((v, i) => {
+      const done = i < sim.chest;
+      const need = i === sim.chest;
+      return '<div class="cslot' + (done ? ' is-done' : '') + (need ? ' is-need' : '') + '">' +
+             '<span class="mini-pearl p' + v + '">' + v + '</span></div>';
+    }).join('');
+    if (sim.chest >= TARGET.length){
+      needLabelEl.innerHTML = '宝箱已经集齐 ✓';
+    } else {
+      needLabelEl.innerHTML = '宝箱现在要 <b>' + TARGET[sim.chest] + '</b>';
+    }
+    chestCount.textContent = sim.chest + ' / ' + TARGET.length;
+  }
+
+  function renderOxy(){
+    const o = Math.max(0, sim.oxygen);
+    const pct = Math.max(0, Math.min(100, o));
+    oxyFill.style.width = pct + '%';
+    oxyNum.textContent = o;
+    oxyBox.classList.toggle('is-low', o <= 30);
+    oxyCount.textContent = o;
+  }
+
+  function renderCounters(){
+    tideCount.textContent = Math.max(0, sim.tick + 1) + ' / ' + TOTAL_TIDES;
+  }
+
+  function renderAll(){
+    renderStack(wellEl, sim.well, WELL_CAP, false);
+    renderStack(auxEl, sim.aux, AUX_CAP, false);
+    renderChest();
+    renderOxy();
+    renderCounters();
+  }
+
+  // ===== 回放 =====
+  function parseTrace(out){
+    const events = [];
+    for (const raw of out.split(/\r?\n/)){
+      const line = raw.trim();
+      if (!line) continue;
+      const parts = line.split(/\s+/);
+      events.push({ type: parts[0], args: parts.slice(1), raw: line });
+    }
+    return events;
+  }
+
+  function applyEvent(ev){
+    const a = ev.args;
+    switch (ev.type){
+      case 'TIDE': {
+        sim.tick = Number(a[0]) || 0;
+        renderCounters();
+        setPhase('潮汐 ' + (sim.tick + 1) + ' / ' + TOTAL_TIDES, false);
+        setBanner('潮汐 <b>' + (sim.tick + 1) + ' / ' + TOTAL_TIDES + '</b> 开始：潮水正在涌来……', '');
+        break;
+      }
+      case 'ARRIVE': {
+        const v = Number(a[0]);
+        sim.well.push(v);
+        renderStack(wellEl, sim.well, WELL_CAP, true);
+        pulse($('#well-zone'), 'is-pulse');
+        setBanner('潮汐 ' + (sim.tick + 1) + '：<b>' + v + '</b> 号珍珠涌进珍珠井顶（井里 ' + sim.well.length + ' / ' + WELL_CAP + '）。', '');
+        break;
+      }
+      case 'OVERFLOW': {
+        const v = Number(a[0]);
+        sim.overflow += 1;
+        sim.oxygen -= OXY_OVERFLOW;
+        renderOxy();
+        pulse($('#well-zone'), 'is-bad', 520);
+        setBanner('井满了！<b>' + v + '</b> 号珍珠溢出丢失，氧气额外 -' + OXY_OVERFLOW + '。', 'is-bad');
+        appendConsole('潮汐 ' + (sim.tick + 1) + '：井满溢出，' + v + ' 号珍珠丢失，氧气 -' + OXY_OVERFLOW + '。\n', 'err');
+        break;
+      }
+      case 'CALL': {
+        setPhase('调用 update()', true);
+        setBanner('轮到你的 <b>update()</b>：看看井顶和宝箱要什么。', '');
+        break;
+      }
+      case 'POP': {
+        const stack = a[0] === 'aux' ? 'aux' : 'well';
+        const v = Number(a[1]);
+        const arr = sim[stack];
+        if (arr.length && arr[arr.length - 1] === v) arr.pop();
+        else if (arr.length) arr.pop();
+        renderStack(stack === 'well' ? wellEl : auxEl, arr, stack === 'well' ? WELL_CAP : AUX_CAP, false);
+        pulse(stack === 'well' ? $('#well-zone') : $('#aux-zone'), 'is-pulse');
+        setBanner('从<b>' + STACK_NAMES[stack] + '</b>顶取出 <b>' + v + '</b> 号珍珠。', '');
+        break;
+      }
+      case 'PUSH': {
+        const stack = a[0] === 'aux' ? 'aux' : 'well';
+        const v = Number(a[1]);
+        sim[stack].push(v);
+        renderStack(stack === 'well' ? wellEl : auxEl, sim[stack], stack === 'well' ? WELL_CAP : AUX_CAP, true);
+        pulse(stack === 'well' ? $('#well-zone') : $('#aux-zone'), 'is-pulse');
+        setBanner('把 <b>' + v + '</b> 号珍珠放到<b>' + STACK_NAMES[stack] + '</b>顶。', '');
+        break;
+      }
+      case 'GIVE': {
+        const v = Number(a[0]);
+        sim.chest = Math.min(TARGET.length, sim.chest + 1);
+        renderChest();
+        pulse($('#chest-zone'), 'is-good', 520);
+        setBanner('宝箱收下 <b>' + v + '</b> 号珍珠（' + sim.chest + ' / ' + TARGET.length + '）。', 'is-good');
+        appendConsole('潮汐 ' + (sim.tick + 1) + '：宝箱收下 ' + v + ' 号（' + sim.chest + ' / ' + TARGET.length + '）。\n', 'ok');
+        break;
+      }
+      case 'REJECT': {
+        const v = Number(a[0]);
+        sim.rejects += 1;
+        pulse($('#chest-zone'), 'is-bad', 520);
+        sim.oxygen -= OXY_REJECT;
+        renderOxy();
+        setBanner('宝箱现在要 <b>' + (sim.chest < TARGET.length ? TARGET[sim.chest] : '-') + '</b>，不收 ' + v + ' 号。交错扣氧气 -' + OXY_REJECT + '。', 'is-bad');
+        appendConsole('潮汐 ' + (sim.tick + 1) + '：宝箱拒收 ' + v + ' 号（现在要 ' + (sim.chest < TARGET.length ? TARGET[sim.chest] : '-') + '），氧气 -' + OXY_REJECT + '。\n', 'err');
+        break;
+      }
+      case 'OXY': {
+        sim.oxygen = Number(a[0]);
+        renderOxy();
+        break;
+      }
+      case 'WIN': {
+        sim.tick = Number(a[0]);
+        sim.oxygen = Number(a[1]);
+        renderOxy();
+        sim.result = { type: 'win', tick: sim.tick, oxygen: sim.oxygen };
+        setPhase('采珠完成', true);
+        setBanner('宝箱集齐了！第 <b>' + (sim.tick + 1) + '</b> 个潮汐完成采珠，剩余氧气 <b>' + sim.oxygen + '</b>。', 'is-good');
+        appendConsole('胜利：第 ' + (sim.tick + 1) + ' 个潮汐集齐 1、4、2，剩余氧气 ' + sim.oxygen + '。\n', 'ok');
+        break;
+      }
+      case 'LOSE': {
+        const reason = a[0];
+        if (reason === 'oxygen'){
+          sim.oxygen = Math.max(0, sim.oxygen);
+          sim.result = { type: 'lose', reason: 'oxygen' };
+          setPhase('氧气耗尽', true);
+          setBanner('氧气降到 <b>0</b>：还没集齐宝箱就撑不住了。', 'is-bad');
+          appendConsole('失败：氧气耗尽。\n', 'err');
+        } else {
+          if (a[2] !== undefined && !Number.isNaN(Number(a[2]))) sim.oxygen = Number(a[2]);
+          renderOxy();
+          sim.result = { type: 'lose', reason: 'time' };
+          setPhase('潮汐结束', true);
+          setBanner('8 个潮汐结束了，宝箱还差 <b>' + Math.max(0, TARGET.length - sim.chest) + '</b> 颗珍珠。', 'is-bad');
+          appendConsole('失败：潮汐结束，宝箱 ' + sim.chest + ' / ' + TARGET.length + '。\n', 'err');
+        }
+        break;
+      }
+      case 'ABYSS_EMPTY':
+      case 'ABYSS_FULL': {
+        sim.result = { type: 'error', kind: ev.type, where: a[0] || 'well' };
+        sim.overflow += 0;
+        setPhase('程序中断', true);
+        const whereName = STACK_NAMES[a[0]] || '井';
+        const msg = ev.type === 'ABYSS_EMPTY'
+          ? (whereName + '是空的，却调用了 pop——模拟器直接停下来了。')
+          : (whereName + '已经满了，却调用了 push——模拟器直接停下来了。');
+        setBanner(msg, 'is-bad');
+        appendConsole('程序在模拟中出错：' + msg + '\n', 'err');
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  function nextDelay(type){
+    if (type === 'TIDE') return 430;
+    if (type === 'CALL') return 260;
+    if (type === 'OXY') return 70;
+    if (type === 'GIVE' || type === 'OVERFLOW' || type === 'REJECT' || type === 'WIN' || type === 'LOSE' || type === 'ABYSS_EMPTY' || type === 'ABYSS_FULL') return 560;
+    return 270;
+  }
+
+  function replayNext(){
+    if (replayPos >= replayQueue.length){ finishReplay(); return; }
+    const ev = replayQueue[replayPos++];
+    applyEvent(ev);
+    const delay = nextDelay(ev.type);
+    if (replayPos >= replayQueue.length){
+      replayTimer = setTimeout(finishReplay, delay);
+    } else {
+      replayTimer = setTimeout(replayNext, delay);
+    }
+  }
+
+  function startReplay(events){
+    cancelReplay();
+    replayQueue = events;
+    replayPos = 0;
+    replayActive = true;
+    runBtn.disabled = true;
+    runBtn.textContent = '模拟中…';
+    skipBtn.hidden = false;
+    replayNext();
+  }
+
+  function finishReplay(){
+    clearTimeout(replayTimer);
+    replayTimer = 0;
+    replayActive = false;
+    replayQueue = [];
+    replayPos = 0;
+    skipBtn.hidden = true;
+    runBtn.disabled = false;
+    runBtn.textContent = '运行 ▶';
+    if (!sim.result) sim.result = { type: 'lose', reason: 'incomplete' };
+    showResult();
+  }
+
+  function skipReplay(){
+    if (!replayActive) return;
+    clearTimeout(replayTimer);
+    replayTimer = 0;
+    while (replayPos < replayQueue.length) applyEvent(replayQueue[replayPos++]);
+    finishReplay();
+  }
+
+  function cancelReplay(){
+    clearTimeout(replayTimer);
+    replayTimer = 0;
+    replayActive = false;
+    replayQueue = [];
+    replayPos = 0;
+    skipBtn.hidden = true;
+    if (!busy){
+      runBtn.disabled = false;
+      runBtn.textContent = '运行 ▶';
+    }
+  }
+
+  function resetSimState(){
+    cancelReplay();
+    sim.well = [];
+    sim.aux = [];
+    sim.chest = 0;
+    sim.oxygen = OXY_START;
+    sim.tick = -1;
+    sim.overflow = 0;
+    sim.rejects = 0;
+    sim.result = null;
+    renderAll();
+    setPhase('待运行', false);
+    setBanner('等待运行：点「运行 ▶」编译并开始 ' + TOTAL_TIDES + ' 个潮汐。', '');
+  }
+
+  // ===== 结果弹窗 =====
+  function showResult(){
+    const r = sim.result || { type: 'lose', reason: 'incomplete' };
+    const kick = $('#result-kick');
+    const title = $('#result-title');
+    const text = $('#result-text');
+    const list = $('#result-list');
+    if (r.type === 'win'){
+      kick.textContent = 'TIDAL PEARL / TIDE CLEARED';
+      title.textContent = '采珠完成';
+      text.textContent = '第 ' + (r.tick + 1) + ' 个潮汐，宝箱按顺序收到了 1、4、2，剩余氧气 ' + r.oxygen + '。';
+      list.innerHTML =
+        '<li><b>先看井顶</b>：<code>well_top()</code> 正好等于 <code>chest_need()</code>，就 <code>chest_give(well_pop())</code>。</li>' +
+        '<li><b>再看辅助栈顶</b>：宝箱要的珍珠如果被挪到辅助栈，用 <code>aux_top()</code> 检查、<code>aux_pop()</code> 交给宝箱。</li>' +
+        '<li><b>最后防溢出</b>：井里到 4 颗时，把井顶挪到辅助栈，等宝箱要的那颗浮上来。</li>' +
+        '<li>你只写了 <code>update()</code>；涨潮、发牌、氧气和胜负判定都在游戏模拟器的 <code>main</code> 里。</li>';
+    } else if (r.type === 'error'){
+      const whereName = STACK_NAMES[r.where] || '井';
+      const empty = r.kind === 'ABYSS_EMPTY';
+      kick.textContent = 'TIDAL PEARL / RUNTIME ERROR';
+      title.textContent = '程序在模拟中停下了';
+      text.textContent = empty
+        ? whereName + '是空的时候，你调用了它的 pop，模拟器直接退出。'
+        : whereName + '已经满的时候，你调用了它的 push，模拟器直接退出。';
+      list.innerHTML = empty
+        ? '<li>取之前先确认 <code>well_size() &gt; 0</code> 或 <code>aux_size() &gt; 0</code>。</li>' +
+          '<li>常见原因：前一段已经把这颗取走了，后面的 <code>if</code> 又取了一次；或者 <code>while</code> 没有写好结束条件。</li>' +
+          '<li>在 <code>return;</code> 之前的条件里检查 <code>size()</code>，就不会对空栈 pop。</li>'
+        : '<li>放之前先确认 <code>well_size() &lt; 5</code> 或 <code>aux_size() &lt; 3</code>。</li>' +
+          '<li>井满时涨潮本身就会溢出，不需要你再 push；参考策略只从井里往外挪。</li>';
+    } else if (r.reason === 'oxygen'){
+      kick.textContent = 'TIDAL PEARL / OUT OF OXYGEN';
+      title.textContent = '氧气耗尽';
+      text.textContent = '氧气降到 0 了，宝箱只收到 ' + sim.chest + ' / ' + TARGET.length + ' 颗。';
+      list.innerHTML =
+        (sim.overflow > 0 ? '<li>这局井溢出了 <b>' + sim.overflow + '</b> 次：每次丢失一颗珍珠还多扣 20 氧气。先解决溢出。</li>' : '') +
+        (sim.rejects > 0 ? '<li>宝箱拒收了 <b>' + sim.rejects + '</b> 次，每次扣 15 氧气：交出前先确认它正好等于 <code>chest_need()</code>。</li>' : '') +
+        '<li>每潮汐正常消耗 5 氧气；缩短没必要的等待，别让井堆到溢出。</li>';
+    } else {
+      kick.textContent = 'TIDAL PEARL / TIDE ENDED';
+      title.textContent = '潮汐结束了';
+      text.textContent = TOTAL_TIDES + ' 个潮汐过去了，宝箱收到 ' + sim.chest + ' / ' + TARGET.length + ' 颗，还差 ' + Math.max(0, TARGET.length - sim.chest) + ' 颗。';
+      let items = '';
+      if (sim.overflow > 0) items += '<li>这局井溢出了 <b>' + sim.overflow + '</b> 次：每次多扣 20 氧气，被挤掉的珍珠也丢了。</li>';
+      if (sim.rejects > 0) items += '<li>宝箱拒收了 <b>' + sim.rejects + '</b> 次，每次多扣 15 氧气：交出前先确认它正好等于 <code>chest_need()</code>。</li>';
+      if (sim.chest < TARGET.length) items += '<li>宝箱当前要的是 <b>' + TARGET[sim.chest] + '</b> 号；检查井顶或辅助栈顶是不是它，以及是不是被别的珍珠压住了。</li>';
+      items += '<li>对照参考策略的第三个 <code>if</code>：井里到 4 颗就 <code>aux_push(well_pop())</code>，否则后面的珍珠会把井灌满。</li>';
+      if (!sim.overflow && !sim.rejects && sim.chest === 0) items += '<li>检查你的代码有没有真的在 <code>update()</code> 里调用 <code>chest_give</code>。</li>';
+      list.innerHTML = items;
+    }
+    resultEl.hidden = false;
+    $('#result-close').focus({preventScroll:true});
+  }
+
+  // ===== 编译错误提示 =====
+  function compileHint(raw){
+    if (/redefinition of 'int main'|redefinition of 'main'/.test(raw)) return '这个模式里 main 由游戏提供，你只写 update()，把 main 删掉';
+    if (/undefined reference to [`']update\(\)'/.test(raw)) return '你还没有定义 update() 函数（或者名字拼错了）';
+    if (/expected ';'/.test(raw)) return '这条语句末尾少了分号 ;';
+    let m = /'([A-Za-z_][A-Za-z0-9_]*)' was not declared in this scope/.exec(raw);
+    if (m){
+      const name = m[1];
+      const map = { take: 'well_pop()', put: 'well_push(x)', top: 'well_top()', size: 'well_size()', pop: 'well_pop() / aux_pop()', push: 'well_push(x) / aux_push(x)' };
+      if (map[name]) return '没有 ' + name + '() 这个函数；这里应该用 ' + map[name];
+      return '有名字没有声明：' + name + '。检查函数名是不是 well_top / well_pop / well_push / aux_* / chest_need / chest_give';
+    }
+    if (/expected '\)'/.test(raw)) return '括号没有配对，检查这一行的 ( 和 )';
+    if (/expected '\}'/.test(raw)) return '花括号没有配对，检查 { 和 }';
+    if (/expected primary-expression/.test(raw)) return '这里缺一个表达式，检查运算符或括号';
+    return '编译器不接受这一行，先看下面的 g++ 原文';
+  }
+
+  async function run(){
+    if (busy || replayActive) return;
+    const code = codeEl.value;
+    if (!/update\s*\(/.test(code)){
+      setConsole('找不到 update()。这个模式不需要写 main，只写 void update() { ... }；点「重置」可以找回起点。', 'err');
+      return;
+    }
+    resetSimState();
+    busy = true;
+    runBtn.disabled = true;
+    runBtn.textContent = '编译中…';
+    setConsole('正在提交给 g++ 编译…', 'meta');
+    const started = performance.now();
+    try {
+      const res = await fetch('/api/compile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: PROLOGUE + '\n#line 1 "update.cpp"\n' + code + '\n' })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data){
+        setConsole('编译服务没有返回结果。确认页面是用 node serve.mjs 启动的。', 'err');
+        return;
+      }
+      if (!data.ok){
+        if (data.stage === 'compile'){
+          const raw = (data.compile && data.compile.stderr) || '';
+          const first = raw.split('\n').find(l => /error:/.test(l)) || raw.split('\n')[0] || '编译没有通过。';
+          setConsole('编译没有通过：' + compileHint(first) + '\n（g++ 原文：' + first.trim() + '）', 'err');
+          return;
+        }
+        setConsole(data.message || '运行失败，请稍后重试。', 'err');
+        return;
+      }
+      if (data.run && data.run.timedOut){
+        setConsole('程序运行超过 3 秒。检查 update() 里是否有停不下来的循环。', 'err');
+        return;
+      }
+      const out = (data.run && data.run.stdout) || '';
+      const events = parseTrace(out);
+      if (!events.length){
+        setConsole('程序没有打印任何模拟轨迹。检查 update() 里是不是什么都没写，或者提前 return 了。', 'err');
+        return;
+      }
+      const ms = Math.round(performance.now() - started);
+      setConsole('编译通过（' + ms + 'ms），开始回放 ' + TOTAL_TIDES + ' 个潮汐。\n', 'meta');
+      busy = false;
+      startReplay(events);
+    } catch (error){
+      setConsole('无法连接编译服务。确认页面是用 node serve.mjs 启动的，并且服务器上 g++ 可用。', 'err');
+    } finally {
+      if (busy){
+        busy = false;
+        runBtn.disabled = false;
+        runBtn.textContent = '运行 ▶';
+      }
+    }
+  }
+
+  // ===== 手册 =====
+  function hintsHtml(){
+    let html = '<h3>四级提示</h3>' +
+               '<p class="note">由浅到深：先看「概念」，还不会再看「语法」「代码形状」「具体」。可以反复看；填参考策略前先试着自己改。</p>';
+    HINTS.forEach((hint, i) => {
+      html += '<div class="hint-card"><span class="hint-no">' + (i + 1) + '</span><div><b>' +
+              HINT_LABELS[i] + '</b><p>' + escapeHtml(hint[1]) + '</p></div></div>';
+    });
+    return html;
+  }
+
+  function manualHtml(tab){
+    if (tab === 'funcs') return FUNCS_HTML;
+    if (tab === 'hints') return hintsHtml();
+    return INTRO_HTML;
+  }
+
+  function renderManual(tab){
+    manualTab = tab;
+    manualEl.querySelectorAll('.manual-tabs button').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.tab === tab);
+      btn.setAttribute('aria-selected', String(btn.dataset.tab === tab));
+    });
+    manualBody.innerHTML = manualHtml(tab);
+    const pre = document.querySelector('#manual-prologue');
+    if (pre) pre.textContent = PROLOGUE;
+    manualBody.scrollTop = 0;
+  }
+
+  function openManual(tab){
+    introEl.hidden = true;
+    resultEl.hidden = true;
+    manualEl.hidden = false;
+    renderManual(tab || manualTab || 'play');
+    $('#manual-close').focus({preventScroll:true});
+  }
+
+  function closeManual(){
+    manualEl.hidden = true;
+  }
+
+  // ===== 事件绑定 =====
+  codeEl.addEventListener('input', renderEditor);
+  codeEl.addEventListener('scroll', syncScroll, { passive: true });
+  codeEl.addEventListener('click', updateLineExplain);
+  codeEl.addEventListener('keyup', updateLineExplain);
+  codeEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab' && !event.shiftKey && !event.ctrlKey && !event.metaKey){
+      event.preventDefault();
+      const start = codeEl.selectionStart, end = codeEl.selectionEnd;
+      codeEl.setRangeText('  ', start, end, 'end');
+      renderEditor();
+    } else if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey){
+      event.preventDefault();
+      const start = codeEl.selectionStart;
+      const before = codeEl.value.slice(0, start);
+      const lineStart = before.lastIndexOf('\n') + 1;
+      const indent = (/^[ \t]*/.exec(codeEl.value.slice(lineStart)) || [''])[0];
+      const extra = /\{\s*$/.test(before) ? '  ' : '';
+      codeEl.setRangeText('\n' + indent + extra, start, codeEl.selectionEnd, 'end');
+      renderEditor();
+    } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)){
+      event.preventDefault();
+      run();
+    }
+  });
+
+  runBtn.addEventListener('click', run);
+  skipBtn.addEventListener('click', skipReplay);
+  resetBtn.addEventListener('click', () => {
+    cancelReplay();
+    codeEl.value = STARTER;
+    renderEditor();
+    resetSimState();
+    setConsole('已恢复起点：代码和模拟都重置了。', 'meta');
+  });
+  hintBtn.addEventListener('click', () => openManual('hints'));
+  $('#fill-answer').addEventListener('click', () => {
+    codeEl.value = ANSWER;
+    renderEditor();
+    resetSimState();
+    setConsole('参考策略已填入。先读一遍，再点「运行 ▶」。', 'meta');
+  });
+  $('#result-close').addEventListener('click', () => {
+    resultEl.hidden = true;
+    resetSimState();
+    setConsole('改完代码后点「运行 ▶」。', 'meta');
+    codeEl.focus({preventScroll:true});
+  });
+  $('#result-manual').addEventListener('click', () => openManual('hints'));
+  $('#manual-open').addEventListener('click', () => openManual(manualTab));
+  $('#panel-manual').addEventListener('click', () => openManual('play'));
+  $('#manual-close').addEventListener('click', closeManual);
+  manualEl.addEventListener('click', (event) => {
+    if (event.target === manualEl) closeManual();
+  });
+  manualEl.querySelectorAll('.manual-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => renderManual(btn.dataset.tab));
+  });
+  $('#intro-start').addEventListener('click', () => {
+    introEl.hidden = true;
+    codeEl.focus({preventScroll:true});
+  });
+  $('#intro-manual').addEventListener('click', () => openManual('play'));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape'){
+      if (!resultEl.hidden) resultEl.hidden = true;
+      else if (!manualEl.hidden) closeManual();
+      else if (!introEl.hidden){ introEl.hidden = true; codeEl.focus({preventScroll:true}); }
+    }
+  });
+
+  // ===== 初始化 =====
+  $('#task').innerHTML = TASK_HTML;
+  $('#step-card').innerHTML = CARD_HTML;
+  answerCode.textContent = ANSWER;
+  $('#prologue-code').textContent = PROLOGUE;
+  document.querySelector('#prologue-fold .manual').innerHTML = FUNCS_HTML;
+  codeEl.value = STARTER;
+  renderEditor();
+  resetSimState();
+  introEl.hidden = false;
+  $('#intro-start').focus({preventScroll:true});
+})();
+</script>
+</body>
+</html>

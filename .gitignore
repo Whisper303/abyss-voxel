@@ -1,0 +1,31 @@
+# OS / editor junk
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+.idea/
+.vscode/
+
+# dependencies / logs
+node_modules/
+npm-debug.log*
+*.log
+
+# Python caches (concept scripts)
+__pycache__/
+*.pyc
+
+# Blender automatic backups (keep .blend, skip numbered backups)
+*.blend1
+*.blend2
+
+# local build / deploy artifacts
+dist/
+build/
+*.tar.gz
+*.zip
+
+# local test artifacts
+test-results/
+playwright-report/
+*.tmp
